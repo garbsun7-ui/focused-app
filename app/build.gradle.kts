@@ -1,6 +1,5 @@
 plugins {
     id("com.android.application")
-    
 }
 
 android {
@@ -11,8 +10,8 @@ android {
         applicationId = "com.garbsun.focused"
         minSdk = 28
         targetSdk = 35
-        versionCode = 2
-        versionName = "2.0.0"
+        versionCode = 3
+        versionName = "2.1.0"
     }
 
     buildFeatures {
@@ -53,7 +52,6 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    
 }
 
 dependencies {

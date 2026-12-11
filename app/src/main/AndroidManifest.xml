@@ -24,6 +24,10 @@
         </activity>
 
         <service
+            android:name=".MiniTimerService"
+            android:exported="false" />
+
+        <service
             android:name=".FocusAccessibilityService"
             android:exported="true"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">

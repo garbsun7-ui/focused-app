@@ -1,6 +1,8 @@
 package com.garbsun.focused
 
+import android.accounts.AccountManager
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
@@ -17,6 +19,7 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import org.json.JSONArray
 import org.json.JSONObject
@@ -25,6 +28,20 @@ import java.io.ByteArrayOutputStream
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
+
+    private val accountPickerLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val email = result.data?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME)
+            if (!email.isNullOrBlank()) {
+                val safe = JSONObject.quote(email)
+                webView.post {
+                    webView.evaluateJavascript("window.onNativeAccountPicked($safe, 'Google')", null)
+                }
+            }
+        }
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -48,6 +65,35 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun isProVersion(): Boolean = BuildConfig.IS_PRO_VERSION
+
+        @JavascriptInterface
+        fun pickGoogleAccount() {
+            runOnUiThread {
+                val intent = AccountManager.newChooseAccountIntent(
+                    null, null, arrayOf("com.google"), null, null, null, null
+                )
+                accountPickerLauncher.launch(intent)
+            }
+        }
+
+        @JavascriptInterface
+        fun toggleFloatingMiniTimer(seconds: Int, isRunning: Boolean, isStopwatch: Boolean) {
+            runOnUiThread {
+                if (!Settings.canDrawOverlays(this@MainActivity)) {
+                    openOverlaySettings()
+                    return@runOnUiThread
+                }
+                val svc = Intent(this@MainActivity, MiniTimerService::class.java)
+                if (MiniTimerService.isShowing) {
+                    stopService(svc)
+                } else {
+                    svc.putExtra("seconds", seconds)
+                    svc.putExtra("running", isRunning)
+                    svc.putExtra("stopwatch", isStopwatch)
+                    startService(svc)
+                }
+            }
+        }
 
         @JavascriptInterface
         fun saveBlockConfig(configJson: String) {
