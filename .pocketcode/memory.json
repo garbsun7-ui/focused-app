@@ -1,0 +1,26 @@
+{
+  "lang:xml": {
+    "value": "xml",
+    "category": "LANGUAGE",
+    "source": "AUTO_DETECTED",
+    "createdAt": 1796969792358,
+    "updatedAt": 1796970617279,
+    "relevance": 1
+  },
+  "lang:kt": {
+    "value": "kt",
+    "category": "LANGUAGE",
+    "source": "AUTO_DETECTED",
+    "createdAt": 1796970076991,
+    "updatedAt": 1796970905691,
+    "relevance": 1
+  },
+  "lang:yml": {
+    "value": "yml",
+    "category": "LANGUAGE",
+    "source": "AUTO_DETECTED",
+    "createdAt": 1796971693900,
+    "updatedAt": 1796971693900,
+    "relevance": 1
+  }
+}

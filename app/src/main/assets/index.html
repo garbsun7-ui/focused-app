@@ -1,0 +1,2218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0b0f19" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>Focused — Exam Study &amp; Focused Mode</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-main: #0b0f19;
+      --bg-card: #131a2a;
+      --bg-elevated: #1b2438;
+      --border-color: rgba(148, 163, 184, 0.14);
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --accent: #6366f1;
+      --accent-soft: rgba(99, 102, 241, 0.16);
+      --accent-2: #10b981;
+    }
+    body.theme-forest {
+      --bg-main: #071310;
+      --bg-card: #0e201b;
+      --bg-elevated: #152e27;
+      --border-color: rgba(52, 211, 153, 0.16);
+      --text-main: #ecfdf5;
+      --text-muted: #86efac;
+      --accent: #10b981;
+      --accent-soft: rgba(16, 185, 129, 0.16);
+      --accent-2: #f59e0b;
+    }
+    body.theme-cyber {
+      --bg-main: #090614;
+      --bg-card: #130d26;
+      --bg-elevated: #1e153b;
+      --border-color: rgba(217, 70, 239, 0.22);
+      --text-main: #faf5ff;
+      --text-muted: #c4b5fd;
+      --accent: #ec4899;
+      --accent-soft: rgba(236, 72, 153, 0.18);
+      --accent-2: #06b6d4;
+    }
+    body.theme-paper {
+      --bg-main: #f4f1ea;
+      --bg-card: #ffffff;
+      --bg-elevated: #eae5db;
+      --border-color: rgba(15, 23, 42, 0.12);
+      --text-main: #1e293b;
+      --text-muted: #64748b;
+      --accent: #4f46e5;
+      --accent-soft: rgba(79, 70, 229, 0.12);
+      --accent-2: #059669;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--bg-main);
+      color: var(--text-main);
+      transition: background-color 0.25s ease, color 0.25s ease;
+      margin: 0;
+      min-height: 100vh;
+      padding-bottom: 4.5rem;
+    }
+    @media (min-width: 640px) {
+      body { padding-bottom: 1.5rem; }
+    }
+    .card {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 1.15rem;
+    }
+    .elevated {
+      background-color: var(--bg-elevated);
+      border: 1px solid var(--border-color);
+    }
+    .text-muted { color: var(--text-muted); }
+    .accent-bg { background-color: var(--accent); }
+    .accent-soft { background-color: var(--accent-soft); color: var(--accent); }
+    .accent-text { color: var(--accent); }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+
+    @keyframes breathe {
+      0%, 100% { transform: scale(0.86); opacity: 0.78; }
+      50% { transform: scale(1.16); opacity: 1; }
+    }
+    .animate-breathe { animation: breathe 8s ease-in-out infinite; }
+
+    @keyframes pulseGlow {
+      0%, 100% { filter: drop-shadow(0 0 8px rgba(99, 102, 241, 0.35)); }
+      50% { filter: drop-shadow(0 0 18px rgba(99, 102, 241, 0.7)); }
+    }
+    .ring-glow { animation: pulseGlow 2.4s ease-in-out infinite; }
+
+    input[type="range"] { accent-color: var(--accent); }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="antialiased">
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-20 sm:bottom-5 right-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+
+  <!-- Floating Mini-Timer Pill (Overlay inside app across tabs) -->
+  <div id="floating-timer-pill" class="hidden fixed bottom-20 sm:bottom-6 left-4 z-40 card px-3.5 py-2.5 shadow-2xl border-2 flex items-center gap-3 cursor-pointer" style="border-color: var(--accent);">
+    <div class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></div>
+    <div>
+      <div id="floating-mode-label" class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400">Focused Mode</div>
+      <div id="floating-time-display" class="text-sm font-black tabular-nums leading-tight">25:00</div>
+    </div>
+    <button id="btn-close-floating" type="button" class="text-muted hover:text-rose-400 text-xs px-1" aria-label="Hide floating timer">✕</button>
+  </div>
+
+  <!-- Top Header / Tactical HUD -->
+  <header class="sticky top-0 z-30 backdrop-blur-md border-b" style="background-color: color-mix(in srgb, var(--bg-main) 88%, transparent); border-color: var(--border-color);">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div id="brand-icon-box" class="w-10 h-10 rounded-xl accent-bg flex items-center justify-center text-white shadow-lg transition-colors">
+          <i data-lucide="shield-check" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 id="app-brand-title" class="font-extrabold text-base sm:text-lg tracking-tight leading-none">Focused</h1>
+            <span id="header-level-badge" class="text-[11px] font-bold px-2 py-0.5 rounded-full accent-soft">LVL 1</span>
+            <span id="header-rank-badge" class="hidden md:inline text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400">Novice Monk</span>
+          </div>
+          <div class="flex items-center gap-3 mt-1.5">
+            <div class="flex items-center gap-1.5">
+              <div class="w-20 sm:w-28 h-1.5 rounded-full overflow-hidden elevated">
+                <div id="header-xp-bar" class="h-full accent-bg transition-all duration-300" style="width: 20%;"></div>
+              </div>
+              <span id="header-xp-text" class="text-[10px] text-muted tabular-nums">40/200 XP</span>
+            </div>
+            <div class="flex items-center gap-1" title="Player Focus HP">
+              <span class="text-[10px] text-rose-400 font-bold">♥</span>
+              <div class="w-14 sm:w-20 h-1.5 rounded-full overflow-hidden elevated">
+                <div id="header-hp-bar" class="h-full bg-rose-500 transition-all duration-300" style="width: 100%;"></div>
+              </div>
+              <span id="header-hp-text" class="text-[10px] text-rose-400 font-bold tabular-nums">100</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- HUD Stat Pills -->
+      <div class="flex items-center gap-1.5 sm:gap-2">
+        <button id="btn-open-planner" type="button" class="elevated px-2.5 py-1.5 rounded-xl flex items-center gap-1 text-xs font-bold accent-soft hover:opacity-90" title="Configure Exam & Study Schedule">
+          <span>🎯</span>
+          <span id="header-exam-pill" class="max-w-[76px] truncate">SSC</span>
+        </button>
+        <div id="header-combo-pill" class="elevated px-2 py-1.5 rounded-xl flex items-center gap-1 text-xs font-extrabold text-indigo-400" title="Focus Combo Multiplier">
+          <span>⚡</span>
+          <span id="header-combo" class="tabular-nums">1.0x</span>
+        </div>
+        <div class="elevated px-2 py-1.5 rounded-xl flex items-center gap-1 text-xs font-semibold" title="Daily Streak">
+          <span class="text-amber-400">🔥</span>
+          <span id="header-streak" class="tabular-nums">3d</span>
+        </div>
+        <div class="elevated px-2 py-1.5 rounded-xl flex items-center gap-1 text-xs font-semibold" title="Focus Coins">
+          <span class="text-yellow-400">🪙</span>
+          <span id="header-coins" class="tabular-nums">120</span>
+        </div>
+        <button id="btn-strict-indicator" type="button" class="elevated px-2.5 py-1.5 rounded-xl flex items-center gap-1.5 text-xs font-semibold transition hover:opacity-90" title="Toggle Strict Mode">
+          <i data-lucide="lock" class="w-3.5 h-3.5 text-muted"></i>
+          <span id="header-strict-label" class="hidden sm:inline text-muted">Strict: Off</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Desktop/Tablet Navigation Tabs -->
+    <nav class="hidden sm:flex max-w-6xl mx-auto px-4 pb-2.5 items-center gap-1.5 overflow-x-auto no-scrollbar" aria-label="Main navigation">
+      <button type="button" data-tab="timer" class="nav-tab px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap transition">
+        <i data-lucide="timer" class="w-4 h-4"></i> Focus Arena
+      </button>
+      <button type="button" data-tab="planner" class="nav-tab px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap transition">
+        <i data-lucide="calendar-clock" class="w-4 h-4"></i> Exam &amp; Schedule
+      </button>
+      <button type="button" data-tab="quests" class="nav-tab px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap transition">
+        <i data-lucide="swords" class="w-4 h-4"></i> Boss &amp; Quests
+      </button>
+      <button type="button" data-tab="blocker" class="nav-tab px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap transition">
+        <i data-lucide="ban" class="w-4 h-4"></i> App Blocker &amp; AI
+      </button>
+      <button type="button" data-tab="rooms" class="nav-tab px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap transition">
+        <i data-lucide="users" class="w-4 h-4"></i> Focus Rooms
+      </button>
+      <button type="button" data-tab="analytics" class="nav-tab px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap transition">
+        <i data-lucide="bar-chart-3" class="w-4 h-4"></i> Analytics
+      </button>
+    </nav>
+  </header>
+
+  <!-- Main Content -->
+  <main class="max-w-6xl mx-auto px-4 py-5">
+
+    <!-- Active Schedule / Exam Banner -->
+    <div id="schedule-status-banner" class="card px-4 py-3 mb-5 flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div class="flex items-center gap-2.5">
+        <span id="schedule-dot" class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+        <span id="schedule-banner-text" class="font-semibold">Preparing for SSC · Goal: 4-6 hrs/day · Next block: 4-6 AM</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="btn-toggle-floating" type="button" class="elevated px-2.5 py-1 rounded-lg font-bold text-[11px] hover:opacity-90 flex items-center gap-1">
+          <i data-lucide="picture-in-picture-2" class="w-3.5 h-3.5"></i>
+          <span>Mini Timer</span>
+        </button>
+        <button id="btn-edit-schedule-banner" type="button" class="accent-soft px-2.5 py-1 rounded-lg font-bold text-[11px] hover:opacity-90">
+          Edit Plan
+        </button>
+      </div>
+    </div>
+
+    <!-- TAB 1: FOCUS ARENA (TIMER) -->
+    <section id="tab-timer" class="tab-panel grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- Left: Tactical Timer Core -->
+      <div class="lg:col-span-7 card p-5 sm:p-7 flex flex-col items-center">
+        <!-- Mode Switcher -->
+        <div class="elevated p-1 rounded-xl flex items-center gap-1 w-full max-w-sm mb-4">
+          <button type="button" data-mode="pomodoro" class="mode-btn flex-1 py-2 rounded-lg text-xs font-semibold transition">Pomodoro</button>
+          <button type="button" data-mode="countdown" class="mode-btn flex-1 py-2 rounded-lg text-xs font-semibold transition">Deep Work</button>
+          <button type="button" data-mode="stopwatch" class="mode-btn flex-1 py-2 rounded-lg text-xs font-semibold transition">Flow Watch</button>
+        </div>
+
+        <!-- Difficulty / Challenge Tier -->
+        <div class="w-full max-w-md grid grid-cols-3 gap-2 mb-5">
+          <button type="button" data-diff="normal" class="diff-btn elevated p-2 rounded-xl text-center transition">
+            <div class="text-xs font-bold">Normal</div>
+            <div class="text-[10px] text-muted">1.0x XP · Pause OK</div>
+          </button>
+          <button type="button" data-diff="hardcore" class="diff-btn elevated p-2 rounded-xl text-center transition">
+            <div class="text-xs font-bold text-amber-400">Hardcore</div>
+            <div class="text-[10px] text-muted">1.5x XP · Strict Lock</div>
+          </button>
+          <button type="button" data-diff="ironman" class="diff-btn elevated p-2 rounded-xl text-center transition">
+            <div class="text-xs font-bold text-rose-400">Ironman</div>
+            <div class="text-[10px] text-muted">2.0x XP · -25 HP Quit</div>
+          </button>
+        </div>
+
+        <!-- Tag & Strict Controls -->
+        <div class="w-full flex flex-wrap items-center justify-between gap-2 mb-5">
+          <div class="flex items-center gap-2">
+            <label for="session-tag" class="text-xs font-medium text-muted">Subject:</label>
+            <select id="session-tag" class="elevated text-xs font-semibold rounded-lg px-2.5 py-1.5 outline-none">
+              <option value="Exam Prep">📚 Exam Prep</option>
+              <option value="Quant &amp; Reasoning">🧮 Quant &amp; Reasoning</option>
+              <option value="General Studies">🌍 General Studies</option>
+              <option value="Mock Test">📝 Mock Test</option>
+              <option value="AI Assisted Study">🤖 AI Assisted Study</option>
+            </select>
+          </div>
+          <label class="flex items-center gap-2 cursor-pointer select-none">
+            <input id="strict-mode-toggle" type="checkbox" class="sr-only" />
+            <span id="strict-pill" class="elevated px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition">
+              <i data-lucide="shield-alert" class="w-3.5 h-3.5"></i>
+              <span>Strict Mode</span>
+            </span>
+          </label>
+        </div>
+
+        <!-- SVG Progress Ring -->
+        <div id="ring-wrapper" class="relative w-60 h-60 sm:w-64 sm:h-64 flex items-center justify-center mb-5">
+          <svg class="w-full h-full -rotate-90" viewBox="0 0 220 220">
+            <circle cx="110" cy="110" r="96" fill="none" stroke="currentColor" stroke-width="11" class="opacity-10" />
+            <circle id="timer-ring" cx="110" cy="110" r="96" fill="none" stroke="var(--accent)" stroke-width="11" stroke-linecap="round"
+              stroke-dasharray="603.19" stroke-dashoffset="0" class="transition-all duration-500" />
+          </svg>
+          <div class="absolute inset-0 flex flex-col items-center justify-center text-center px-4">
+            <span id="timer-phase-label" class="text-[11px] font-extrabold uppercase tracking-widest accent-text mb-1">FOCUS</span>
+            <div id="timer-display" class="text-5xl sm:text-6xl font-black tabular-nums tracking-tight">25:00</div>
+            <span id="timer-reward-preview" class="text-[11px] text-muted mt-2">+50 XP · +25 🪙 · 50 Boss DMG</span>
+          </div>
+        </div>
+
+        <!-- Duration Presets -->
+        <div id="duration-presets" class="flex flex-wrap items-center justify-center gap-2 mb-5">
+          <button type="button" data-mins="15" class="preset-btn elevated px-3 py-1.5 rounded-lg text-xs font-semibold hover:opacity-90">15m</button>
+          <button type="button" data-mins="25" class="preset-btn elevated px-3 py-1.5 rounded-lg text-xs font-semibold hover:opacity-90">25m</button>
+          <button type="button" data-mins="50" class="preset-btn elevated px-3 py-1.5 rounded-lg text-xs font-semibold hover:opacity-90">50m</button>
+          <button type="button" data-mins="90" class="preset-btn elevated px-3 py-1.5 rounded-lg text-xs font-semibold hover:opacity-90">90m</button>
+          <div class="flex items-center gap-1 elevated px-2 py-1 rounded-lg">
+            <input id="custom-mins-input" type="number" min="1" max="180" value="25" class="w-12 bg-transparent text-xs font-semibold text-center outline-none tabular-nums" aria-label="Custom minutes" />
+            <button id="btn-set-custom" type="button" class="text-[11px] font-bold accent-text px-1.5">Set</button>
+          </div>
+        </div>
+
+        <!-- Primary Controls -->
+        <div class="flex items-center gap-3 w-full max-w-sm">
+          <button id="btn-start-pause" type="button" class="flex-1 accent-bg text-white font-bold py-3.5 px-5 rounded-xl shadow-lg flex items-center justify-center gap-2 hover:opacity-95 transition">
+            <i data-lucide="play" class="w-4 h-4"></i>
+            <span id="start-pause-text">Start Focus</span>
+          </button>
+          <button id="btn-finish-early" type="button" class="elevated font-semibold py-3.5 px-4 rounded-xl flex items-center justify-center gap-1.5 text-xs sm:text-sm hover:opacity-90 transition">
+            <i data-lucide="square" class="w-4 h-4"></i>
+            <span id="stop-btn-text">Reset</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Right: Daily Study Goal Progress + Micro-Goals + Soundscape Mixer -->
+      <div class="lg:col-span-5 flex flex-col gap-5">
+        <!-- Daily Study Target Progress -->
+        <div class="card p-4">
+          <div class="flex items-center justify-between text-xs mb-2">
+            <span class="font-bold">Daily Study Goal (<span id="goal-exam-label">SSC</span>)</span>
+            <span id="goal-progress-text" class="font-extrabold accent-text tabular-nums">45m / 240m</span>
+          </div>
+          <div class="w-full h-2.5 rounded-full elevated overflow-hidden">
+            <div id="goal-progress-bar" class="h-full bg-emerald-500 transition-all duration-500" style="width: 19%;"></div>
+          </div>
+          <div class="text-[11px] text-muted mt-1.5">Includes Focus timer + AI Study Mode time</div>
+        </div>
+
+        <!-- Mini Boss Target Bar -->
+        <div class="card p-4 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <div id="mini-boss-emoji" class="w-11 h-11 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-2xl">👾</div>
+            <div class="min-w-0">
+              <div id="mini-boss-name" class="text-xs font-extrabold truncate">Lv.1 Doomscroll Hydra</div>
+              <div class="w-36 sm:w-44 h-1.5 rounded-full elevated overflow-hidden mt-1.5">
+                <div id="mini-boss-bar" class="h-full bg-rose-500 transition-all duration-300" style="width: 66%;"></div>
+              </div>
+            </div>
+          </div>
+          <span id="mini-boss-hp" class="text-xs font-extrabold text-rose-400 tabular-nums">80/120</span>
+        </div>
+
+        <!-- Focus Task Queue -->
+        <div class="card p-5">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="font-bold text-sm sm:text-base flex items-center gap-2">
+              <i data-lucide="check-square" class="w-4 h-4 accent-text"></i>
+              Session Micro-Goals
+            </h2>
+            <span id="tasks-counter" class="text-xs text-muted tabular-nums">0/0 done</span>
+          </div>
+          <form id="task-form" class="flex gap-2 mb-3">
+            <input id="task-input" type="text" placeholder="Add a concrete study goal..." class="flex-1 elevated rounded-xl px-3 py-2 text-xs sm:text-sm outline-none" />
+            <button type="submit" class="accent-bg text-white px-3.5 py-2 rounded-xl text-xs font-bold hover:opacity-95">Add</button>
+          </form>
+          <ul id="task-list" class="space-y-2 max-h-36 overflow-y-auto pr-1"></ul>
+        </div>
+
+        <!-- Multi-Layer Ambient Sound Mixer -->
+        <div class="card p-5">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h2 class="font-bold text-sm sm:text-base flex items-center gap-2">
+                <i data-lucide="headphones" class="w-4 h-4 accent-text"></i>
+                Focus Soundscape Mixer
+              </h2>
+              <p class="text-[11px] text-muted">Live synthesized audio · Zero ads</p>
+            </div>
+            <button id="btn-sound-master" type="button" class="elevated px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5">
+              <i data-lucide="volume-2" class="w-3.5 h-3.5"></i>
+              <span id="sound-master-label">Play</span>
+            </button>
+          </div>
+          <div class="space-y-3">
+            <div class="flex items-center justify-between gap-3">
+              <span class="text-xs font-medium w-28">🌧️ Soft Rain</span>
+              <input id="mix-rain" type="range" min="0" max="100" value="45" class="flex-1 h-1.5 rounded-lg cursor-pointer" />
+              <span id="val-rain" class="text-[11px] text-muted w-8 text-right tabular-nums">45%</span>
+            </div>
+            <div class="flex items-center justify-between gap-3">
+              <span class="text-xs font-medium w-28">🌊 Brown Noise</span>
+              <input id="mix-brown" type="range" min="0" max="100" value="30" class="flex-1 h-1.5 rounded-lg cursor-pointer" />
+              <span id="val-brown" class="text-[11px] text-muted w-8 text-right tabular-nums">30%</span>
+            </div>
+            <div class="flex items-center justify-between gap-3">
+              <span class="text-xs font-medium w-28">🧠 40Hz Gamma</span>
+              <input id="mix-gamma" type="range" min="0" max="100" value="15" class="flex-1 h-1.5 rounded-lg cursor-pointer" />
+              <span id="val-gamma" class="text-[11px] text-muted w-8 text-right tabular-nums">15%</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: EXAM & DAILY SCHEDULE PLANNER -->
+    <section id="tab-planner" class="tab-panel hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Exam & Study Hours Setup -->
+        <div class="lg:col-span-6 card p-5 sm:p-6 space-y-5">
+          <div>
+            <h2 class="font-bold text-lg flex items-center gap-2">
+              <i data-lucide="graduation-cap" class="w-5 h-5 accent-text"></i>
+              1. Which Exam Are You Preparing For?
+            </h2>
+            <p class="text-xs text-muted mt-1">Tailors your Focus plan and daily study targets.</p>
+          </div>
+          <div id="exam-options-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
+          <div id="custom-exam-wrap" class="hidden">
+            <input id="custom-exam-input" type="text" placeholder="Enter your exam name (e.g., Banking PO, GATE)..." class="w-full elevated rounded-xl px-3 py-2 text-xs sm:text-sm outline-none" />
+          </div>
+
+          <div class="pt-2 border-t" style="border-color: var(--border-color);">
+            <h3 class="font-bold text-base mb-2">2. Daily Study Hours Target</h3>
+            <div id="hours-options-grid" class="grid grid-cols-3 sm:grid-cols-5 gap-2"></div>
+            <div id="custom-hours-wrap" class="hidden mt-2 flex items-center gap-2">
+              <input id="custom-hours-input" type="number" min="1" max="16" value="5" class="w-24 elevated rounded-xl px-3 py-2 text-xs font-bold outline-none" />
+              <span class="text-xs text-muted">hours per day</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Daily Schedules & Auto-Block Rules -->
+        <div class="lg:col-span-6 card p-5 sm:p-6 space-y-5">
+          <div>
+            <h2 class="font-bold text-lg flex items-center gap-2">
+              <i data-lucide="calendar-clock" class="w-5 h-5 accent-text"></i>
+              3. Daily Focus Schedules
+            </h2>
+            <p class="text-xs text-muted mt-1">Selected distracting apps automatically lock during these study blocks.</p>
+          </div>
+
+          <div id="schedule-slots-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+
+          <!-- Custom Schedule Builder -->
+          <div class="elevated p-3.5 rounded-xl space-y-2.5">
+            <div class="text-xs font-bold">Add Custom Schedule Slot</div>
+            <div class="flex flex-wrap items-center gap-2">
+              <input id="custom-slot-start" type="time" value="06:30" class="elevated rounded-lg px-2.5 py-1.5 text-xs outline-none" />
+              <span class="text-xs text-muted">to</span>
+              <input id="custom-slot-end" type="time" value="08:30" class="elevated rounded-lg px-2.5 py-1.5 text-xs outline-none" />
+              <button id="btn-add-custom-slot" type="button" class="accent-bg text-white px-3 py-1.5 rounded-lg text-xs font-bold">Add Slot</button>
+            </div>
+          </div>
+
+          <div class="elevated p-3.5 rounded-xl flex items-center justify-between gap-3">
+            <div>
+              <div class="text-xs font-bold">Auto-Lock Apps During Schedule</div>
+              <div class="text-[11px] text-muted">Forces Focused Mode when a scheduled block is active</div>
+            </div>
+            <label class="cursor-pointer">
+              <input id="auto-schedule-toggle" type="checkbox" checked class="sr-only" />
+              <span id="auto-schedule-badge" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-500/20 text-emerald-400">ON</span>
+            </label>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: BOSS BATTLE, QUESTS, BADGES & SHOP -->
+    <section id="tab-quests" class="tab-panel hidden space-y-6">
+      <div class="card p-5 sm:p-6">
+        <div class="flex flex-wrap items-center justify-between gap-4 mb-4">
+          <div class="flex items-center gap-3.5">
+            <div id="boss-avatar" class="w-16 h-16 rounded-2xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-4xl">👾</div>
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                <h2 id="boss-name" class="font-extrabold text-lg">Boss Lv.1: The Doomscroll Hydra</h2>
+                <span id="boss-status-badge" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-400">ACTIVE</span>
+              </div>
+              <p id="boss-desc" class="text-xs text-muted mt-0.5">Focus minutes &amp; resisted urges deal DMG. Defeat it to spawn the next Boss!</p>
+            </div>
+          </div>
+          <div class="text-right">
+            <div id="boss-hp-text" class="text-xl font-black tabular-nums text-rose-400">80 / 120 HP</div>
+            <div id="boss-reward-text" class="text-[11px] text-amber-400 font-semibold">Reward: +150 XP · +80 🪙</div>
+          </div>
+        </div>
+        <div class="w-full h-4 rounded-full overflow-hidden elevated">
+          <div id="boss-hp-bar" class="h-full bg-gradient-to-r from-rose-500 via-orange-500 to-amber-400 transition-all duration-500" style="width: 66%;"></div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="card p-5 sm:p-6">
+          <h3 class="font-bold text-base mb-4 flex items-center gap-2">
+            <i data-lucide="target" class="w-4 h-4 accent-text"></i>
+            Daily Dopamine Detox Quests
+          </h3>
+          <div id="quests-list" class="space-y-3"></div>
+        </div>
+
+        <div class="card p-5 sm:p-6">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="font-bold text-base flex items-center gap-2">
+              <i data-lucide="sparkles" class="w-4 h-4 accent-text"></i>
+              Themes &amp; Tactical Power-Ups
+            </h3>
+            <span class="text-xs font-bold text-yellow-400 tabular-nums">🪙 <span id="shop-coins">120</span></span>
+          </div>
+          <div id="shop-list" class="space-y-3"></div>
+        </div>
+      </div>
+
+      <div class="card p-5 sm:p-6">
+        <h3 class="font-bold text-base mb-4 flex items-center gap-2">
+          <i data-lucide="award" class="w-4 h-4 accent-text"></i>
+          Focus Mastery Badges
+        </h3>
+        <div id="badges-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: APP BLOCKER, AI STUDY MODE & YOUTUBE STUDY MODE -->
+    <section id="tab-blocker" class="tab-panel hidden space-y-6">
+      <!-- Native Android Permission Notice -->
+      <div class="elevated rounded-2xl p-4 flex items-start gap-3 text-xs">
+        <span class="text-lg">📱</span>
+        <div>
+          <div class="font-bold">Web vs. Native Android System Blocking</div>
+          <p class="text-muted mt-0.5 leading-relaxed">
+            Inside a browser or HTML-wrapped APK, this screen manages your scheduled block rules, AI Study Mode timer, and Mindful Pause urge training. Blocking external apps like Instagram, YouTube, or Chrome system-wide—and floating a timer over other apps—requires native Android <code class="px-1 rounded bg-black/30">AccessibilityService</code> and <code class="px-1 rounded bg-black/30">SYSTEM_ALERT_WINDOW</code> permissions.
+          </p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- App, Reels, Shorts & Chrome Blocker -->
+        <div class="lg:col-span-7 card p-5 sm:p-6">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <div>
+              <h2 class="font-bold text-base sm:text-lg flex items-center gap-2">
+                <i data-lucide="shield-ban" class="w-5 h-5 accent-text"></i>
+                App, Reels, Shorts &amp; Browser Blocker
+              </h2>
+              <p class="text-xs text-muted">Auto-locks during your scheduled study hours.</p>
+            </div>
+            <button id="btn-test-mindful" type="button" class="accent-bg text-white px-3.5 py-2 rounded-xl text-xs font-bold hover:opacity-95 flex items-center gap-1.5">
+              <i data-lucide="wind" class="w-3.5 h-3.5"></i>
+              Urge Challenge
+            </button>
+          </div>
+          <div id="blocked-apps-list" class="space-y-2.5"></div>
+
+          <!-- Native Android APK Installed Apps Picker -->
+          <div class="mt-5 pt-4 border-t space-y-3" style="border-color: var(--border-color);">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div class="text-xs sm:text-sm font-bold">Select Installed Phone Apps (Native APK)</div>
+                <div class="text-[11px] text-muted">Syncs with Android Accessibility Blocker &amp; Floating Timer</div>
+              </div>
+              <div class="flex items-center gap-2">
+                <button id="btn-android-perms" type="button" class="elevated px-2.5 py-1.5 rounded-lg text-[11px] font-bold hover:opacity-90">
+                  Permissions
+                </button>
+                <button id="btn-load-phone-apps" type="button" class="accent-soft px-3 py-1.5 rounded-lg text-[11px] font-bold hover:opacity-90">
+                  Load Phone Apps
+                </button>
+              </div>
+            </div>
+            <label class="flex items-center gap-2 text-xs cursor-pointer select-none">
+              <input id="chk-reels-only" type="checkbox" class="w-4 h-4 accent-indigo-500" />
+              <span>For Instagram &amp; YouTube, block Reels/Shorts only (keep main app open)</span>
+            </label>
+            <div id="native-apps-picker" class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-44 overflow-y-auto pr-1 text-xs">
+              <div class="text-muted col-span-full py-2">Tap "Load Phone Apps" inside the Android APK to pick any installed app.</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Study AI Mode + YouTube Study Mode -->
+        <div class="lg:col-span-5 flex flex-col gap-6">
+          <!-- Study AI Assistants (Counts into Daily Studied Time) -->
+          <div class="card p-5 sm:p-6">
+            <div class="flex items-center justify-between mb-2">
+              <h2 class="font-bold text-base flex items-center gap-2">
+                <i data-lucide="bot" class="w-5 h-5 accent-text"></i>
+                AI Study Mode (Whitelisted)
+              </h2>
+              <span id="ai-study-status-badge" class="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-emerald-500/20 text-emerald-400">READY</span>
+            </div>
+            <p class="text-xs text-muted mb-3">
+              Allow Gemini, ChatGPT, or Perplexity for doubt-solving during study blocks—and log that time directly into your daily studied total.
+            </p>
+            <div id="ai-tools-list" class="space-y-2 mb-3"></div>
+            <div id="ai-active-timer-box" class="hidden elevated p-3 rounded-xl flex items-center justify-between gap-2">
+              <div>
+                <div id="ai-active-name" class="text-xs font-bold text-emerald-400">Studying with Gemini</div>
+                <div id="ai-active-elapsed" class="text-lg font-black tabular-nums">00:00</div>
+              </div>
+              <button id="btn-stop-ai-study" type="button" class="accent-bg text-white px-3 py-2 rounded-xl text-xs font-bold">
+                Finish &amp; Log Time
+              </button>
+            </div>
+          </div>
+
+          <!-- YouTube Study Mode -->
+          <div class="card p-5 sm:p-6">
+            <div class="flex items-center justify-between mb-3">
+              <h2 class="font-bold text-base flex items-center gap-2">
+                <i data-lucide="youtube" class="w-5 h-5 text-red-500"></i>
+                YouTube Study Mode
+              </h2>
+              <label class="flex items-center gap-2 cursor-pointer">
+                <input id="yt-study-toggle" type="checkbox" checked class="sr-only" />
+                <span id="yt-study-badge" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-500/20 text-emerald-400">ACTIVE</span>
+              </label>
+            </div>
+            <p class="text-xs text-muted mb-3">
+              Whitelist educational channels while blocking Shorts &amp; distractions.
+            </p>
+            <form id="yt-channel-form" class="flex gap-2 mb-3">
+              <input id="yt-channel-input" type="text" placeholder="Whitelist channel (e.g. 3Blue1Brown)" class="flex-1 elevated rounded-xl px-3 py-2 text-xs outline-none" />
+              <button type="submit" class="accent-bg text-white px-3 py-2 rounded-xl text-xs font-bold">Allow</button>
+            </form>
+            <div id="yt-channels-list" class="flex flex-wrap gap-2"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: MULTIPLAYER FOCUS ROOMS -->
+    <section id="tab-rooms" class="tab-panel hidden space-y-6">
+      <div class="card p-5 sm:p-6">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+          <div>
+            <h2 class="font-bold text-lg flex items-center gap-2">
+              <i data-lucide="globe" class="w-5 h-5 accent-text"></i>
+              Live Study &amp; Focus Rooms
+            </h2>
+            <p class="text-xs text-muted">Body-double with focused peers. Your completed minutes climb the live leaderboard.</p>
+          </div>
+          <select id="room-select" class="elevated text-xs font-semibold rounded-xl px-3 py-2 outline-none">
+            <option value="exam">🎓 Competitive Exam Grind (24 online)</option>
+            <option value="dev">💻 Deep Work &amp; Coders (18 online)</option>
+            <option value="detox">🌿 Dopamine Detox Club (15 online)</option>
+          </select>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div class="lg:col-span-7">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-muted mb-3">Active Focus Partners</h3>
+            <div id="room-peers-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+          </div>
+          <div class="lg:col-span-5">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-muted mb-3">Today's Room Leaderboard</h3>
+            <div id="room-leaderboard" class="space-y-2"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 6: ANALYTICS & WELLBEING -->
+    <section id="tab-analytics" class="tab-panel hidden space-y-6">
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="card p-4">
+          <div class="text-xs text-muted font-medium">Today's Studied Time</div>
+          <div id="kpi-today-focus" class="text-2xl font-extrabold tabular-nums mt-1">0m</div>
+          <div class="text-[11px] text-emerald-400 mt-1">Focus + AI Study</div>
+        </div>
+        <div class="card p-4">
+          <div class="text-xs text-muted font-medium">Total Sessions</div>
+          <div id="kpi-sessions" class="text-2xl font-extrabold tabular-nums mt-1">0</div>
+          <div class="text-[11px] text-muted mt-1">Completed rounds</div>
+        </div>
+        <div class="card p-4">
+          <div class="text-xs text-muted font-medium">Urges Shattered</div>
+          <div id="kpi-urges" class="text-2xl font-extrabold tabular-nums mt-1">0</div>
+          <div class="text-[11px] accent-text mt-1">Mindful pauses won</div>
+        </div>
+        <div class="card p-4">
+          <div class="text-xs text-muted font-medium">Reels Time Saved</div>
+          <div id="kpi-saved" class="text-2xl font-extrabold tabular-nums mt-1">0m</div>
+          <div class="text-[11px] text-amber-400 mt-1">Est. scroll avoided</div>
+        </div>
+      </div>
+
+      <div class="card p-5 sm:p-6">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div>
+            <h3 class="font-bold text-base">7-Day Focus vs. Screen Distraction (Minutes)</h3>
+            <p class="text-xs text-muted">Today's bar updates live as you complete focus &amp; AI study sessions.</p>
+          </div>
+          <button id="btn-reset-data" type="button" class="elevated px-3 py-1.5 rounded-lg text-xs font-semibold text-rose-400 hover:opacity-90">
+            Reset Progress
+          </button>
+        </div>
+        <div class="relative h-72 w-full">
+          <canvas id="analytics-chart"></canvas>
+        </div>
+      </div>
+
+      <div class="card p-5 sm:p-6">
+        <h3 class="font-bold text-base mb-3">Recent Focus Log</h3>
+        <div id="session-log-list" class="space-y-2 text-xs"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Mobile Bottom Navigation Bar -->
+  <nav class="sm:hidden fixed bottom-0 inset-x-0 z-30 border-t backdrop-blur-md flex items-center justify-around py-1.5 px-1" style="background-color: color-mix(in srgb, var(--bg-main) 94%, transparent); border-color: var(--border-color);" aria-label="Mobile navigation">
+    <button type="button" data-tab="timer" class="nav-tab flex flex-col items-center gap-0.5 px-2 py-1 rounded-lg text-[10px] font-semibold">
+      <i data-lucide="timer" class="w-4 h-4"></i><span>Focus</span>
+    </button>
+    <button type="button" data-tab="planner" class="nav-tab flex flex-col items-center gap-0.5 px-2 py-1 rounded-lg text-[10px] font-semibold">
+      <i data-lucide="calendar-clock" class="w-4 h-4"></i><span>Plan</span>
+    </button>
+    <button type="button" data-tab="quests" class="nav-tab flex flex-col items-center gap-0.5 px-2 py-1 rounded-lg text-[10px] font-semibold">
+      <i data-lucide="swords" class="w-4 h-4"></i><span>Boss</span>
+    </button>
+    <button type="button" data-tab="blocker" class="nav-tab flex flex-col items-center gap-0.5 px-2 py-1 rounded-lg text-[10px] font-semibold">
+      <i data-lucide="ban" class="w-4 h-4"></i><span>Block/AI</span>
+    </button>
+    <button type="button" data-tab="analytics" class="nav-tab flex flex-col items-center gap-0.5 px-2 py-1 rounded-lg text-[10px] font-semibold">
+      <i data-lucide="bar-chart-3" class="w-4 h-4"></i><span>Stats</span>
+    </button>
+  </nav>
+
+  <!-- First-Time Study Plan Onboarding Modal -->
+  <div id="onboarding-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/85 backdrop-blur-sm overflow-y-auto">
+    <div class="card max-w-lg w-full p-5 sm:p-6 space-y-4 shadow-2xl my-auto">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <span class="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full accent-soft">Welcome to Focused</span>
+          <h2 class="text-lg sm:text-xl font-extrabold mt-1">Set Up Your Study Plan</h2>
+          <p class="text-xs text-muted">Choose your exam, daily study hours, and schedule. You can change this anytime in the Plan tab.</p>
+        </div>
+      </div>
+
+      <div class="space-y-3">
+        <div>
+          <div class="text-xs font-bold mb-1.5">1. Which exam are you preparing for?</div>
+          <div id="onb-exam-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-1.5"></div>
+          <input id="onb-custom-exam" type="text" placeholder="Enter custom exam name..." class="hidden mt-2 w-full elevated rounded-xl px-3 py-2 text-xs outline-none" />
+        </div>
+
+        <div>
+          <div class="text-xs font-bold mb-1.5">2. Daily study hours goal</div>
+          <div id="onb-hours-grid" class="grid grid-cols-3 sm:grid-cols-5 gap-1.5"></div>
+          <div id="onb-custom-hours-wrap" class="hidden mt-2 flex items-center gap-2">
+            <input id="onb-custom-hours" type="number" min="1" max="16" value="5" class="w-20 elevated rounded-xl px-3 py-1.5 text-xs font-bold outline-none" />
+            <span class="text-xs text-muted">hours / day</span>
+          </div>
+        </div>
+
+        <div>
+          <div class="text-xs font-bold mb-1.5">3. Daily study schedules (auto-blocks distractions)</div>
+          <div id="onb-slots-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-1.5"></div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 pt-2">
+        <button id="btn-onb-save" type="button" class="flex-1 accent-bg text-white font-bold py-3 px-4 rounded-xl text-xs sm:text-sm hover:opacity-95">
+          Save Plan &amp; Start Focus
+        </button>
+        <button id="btn-onb-skip" type="button" class="elevated font-semibold py-3 px-3.5 rounded-xl text-xs text-muted hover:opacity-90">
+          Skip
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Mindful Pause / Hold-to-Resist Intervention Modal -->
+  <div id="mindful-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+    <div class="card max-w-md w-full p-6 text-center space-y-4 shadow-2xl">
+      <div class="mx-auto w-24 h-24 rounded-full accent-soft flex items-center justify-center animate-breathe border-2" style="border-color: var(--accent);">
+        <span class="text-xs font-bold uppercase tracking-wider accent-text">Breathe</span>
+      </div>
+      <div>
+        <h3 id="mindful-title" class="text-xl font-extrabold">Mindful Pause</h3>
+        <p id="mindful-subtitle" class="text-xs sm:text-sm text-muted mt-1.5 leading-relaxed">
+          Hold the button below for 2.5 seconds to shatter this urge and deal 25 Boss DMG.
+        </p>
+      </div>
+      <div class="space-y-2">
+        <div class="w-full h-2.5 rounded-full elevated overflow-hidden">
+          <div id="hold-progress-bar" class="h-full bg-emerald-500 transition-none" style="width: 0%;"></div>
+        </div>
+        <button id="btn-mindful-stay" type="button" class="w-full accent-bg text-white font-bold py-3.5 px-4 rounded-xl text-xs sm:text-sm select-none active:scale-[0.98] transition">
+          Hold 2.5s to Shatter Urge (+20 XP · 25 DMG)
+        </button>
+      </div>
+      <button id="btn-mindful-proceed" type="button" class="w-full elevated font-semibold py-2.5 px-4 rounded-xl text-xs text-rose-400 hover:opacity-90">
+        Give In Anyway
+      </button>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const STORAGE_KEY = 'focus_app_v3';
+
+      const EXAM_LIST = ['SSC', 'RRB', 'Constable', 'State Groups', 'UPSC', 'NEET', 'JEE', 'Other Exams'];
+      const HOUR_TIERS = [
+        { id: '1-2', label: '1-2 hrs', mins: 90 },
+        { id: '2-4', label: '2-4 hrs', mins: 180 },
+        { id: '4-6', label: '4-6 hrs', mins: 300 },
+        { id: '6-8', label: '6-8 hrs', mins: 420 },
+        { id: 'custom', label: 'Custom', mins: 300 }
+      ];
+      const DEFAULT_SLOTS = [
+        { id: 's1', label: '4:00 AM - 6:00 AM', start: '04:00', end: '06:00', enabled: true },
+        { id: 's2', label: '9:00 AM - 1:00 PM', start: '09:00', end: '13:00', enabled: true },
+        { id: 's3', label: '2:00 PM - 5:00 PM', start: '14:00', end: '17:00', enabled: false },
+        { id: 's4', label: '9:00 PM - 10:00 PM', start: '21:00', end: '22:00', enabled: true }
+      ];
+      const BOSSES = [
+        { level: 1, name: 'The Doomscroll Hydra', emoji: '👾', maxHp: 120, xp: 150, coins: 80, desc: 'Feeds on endless Reels & Shorts. Focus & resist urges to slay it!' },
+        { level: 2, name: 'Algorithmic Siren', emoji: '🧜‍♀️', maxHp: 200, xp: 240, coins: 120, desc: 'Lures you into autoplay rabbit holes. Ironman rounds deal 2x DMG!' },
+        { level: 3, name: 'Notification Golem', emoji: '🤖', maxHp: 320, xp: 380, coins: 200, desc: 'Armored in pings and badges. Only deep unbroken focus breaks it!' }
+      ];
+
+      const DEFAULT_STATE = {
+        xp: 40,
+        level: 1,
+        hp: 100,
+        maxHp: 100,
+        combo: 1.0,
+        coins: 120,
+        streak: 3,
+        todayFocusMins: 45,
+        sessionsCompleted: 2,
+        urgesResisted: 4,
+        bossIndex: 0,
+        bossHp: 80,
+        difficulty: 'normal',
+        theme: 'default',
+        unlockedThemes: ['default'],
+        strictMode: false,
+        ytStudyMode: true,
+        ytChannels: ['3Blue1Brown', 'Khan Academy', 'MIT OpenCourseWare', 'Fireship'],
+        onboardingDone: false,
+        exam: 'SSC',
+        customExam: '',
+        hoursTier: '4-6',
+        customHours: 5,
+        scheduleSlots: DEFAULT_SLOTS,
+        autoScheduleBlock: true,
+        aiTools: [
+          { id: 'ai1', name: 'Gemini', url: 'https://gemini.google.com', icon: '✨', allowed: true },
+          { id: 'ai2', name: 'ChatGPT', url: 'https://chatgpt.com', icon: '🤖', allowed: true },
+          { id: 'ai3', name: 'Perplexity', url: 'https://www.perplexity.ai', icon: '🔎', allowed: true },
+          { id: 'ai4', name: 'Claude', url: 'https://claude.ai', icon: '🧠', allowed: true }
+        ],
+        tasks: [
+          { id: 't1', text: 'Complete 25m Quantitative Practice Set', done: false },
+          { id: 't2', text: 'Review Today’s Notes Without Phone', done: true }
+        ],
+        blockedApps: [
+          { id: 'a1', name: 'Instagram & Reels', icon: '📱', blocked: true, budgetMins: 15, usedMins: 6 },
+          { id: 'a2', name: 'YouTube & Shorts', icon: '🎬', blocked: true, budgetMins: 10, usedMins: 4 },
+          { id: 'a3', name: 'Google Chrome', icon: '🌐', blocked: true, budgetMins: 20, usedMins: 5 },
+          { id: 'a4', name: 'X / Twitter', icon: '🐦', blocked: true, budgetMins: 20, usedMins: 12 },
+          { id: 'a5', name: 'Mobile Games', icon: '🎮', blocked: true, budgetMins: 30, usedMins: 0 },
+          { id: 'a6', name: 'Reddit', icon: '💬', blocked: false, budgetMins: 25, usedMins: 9 }
+        ],
+        quests: [
+          { id: 'q1', title: 'Complete 1 Focus Session', target: 1, progress: 0, rewardXp: 60, rewardCoins: 30, claimed: false, type: 'sessions' },
+          { id: 'q2', title: 'Shatter 2 Urges (Mindful Challenge)', target: 2, progress: 0, rewardXp: 70, rewardCoins: 35, claimed: false, type: 'urges' },
+          { id: 'q3', title: 'Log 60+ Focus Minutes Today', target: 60, progress: 45, rewardXp: 100, rewardCoins: 50, claimed: false, type: 'mins' }
+        ],
+        history: [
+          { id: 'h1', tag: 'Exam Prep', mins: 25, xp: 50, time: '08:15 AM' },
+          { id: 'h2', tag: 'Deep Work', mins: 20, xp: 40, time: '09:05 AM' }
+        ],
+        weeklyFocus: [65, 80, 50, 95, 110, 75, 45],
+        weeklyDistraction: [140, 120, 115, 90, 70, 65, 31]
+      };
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return structuredClone(DEFAULT_STATE);
+          return { ...structuredClone(DEFAULT_STATE), ...JSON.parse(raw) };
+        } catch {
+          return structuredClone(DEFAULT_STATE);
+        }
+      }
+
+      let state = loadState();
+      function saveState() {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
+      }
+
+      // Runtime Timer State
+      let activeTab = 'timer';
+      let timerMode = 'pomodoro';
+      let baseMinutes = 25;
+      let secondsLeft = 25 * 60;
+      let elapsedStopwatch = 0;
+      let isRunning = false;
+      let isBreak = false;
+      let timerInterval = null;
+      let timerTargetEndMs = 0;
+      let stopwatchStartMs = 0;
+      let floatingVisible = false;
+      let pendingMindfulAction = null;
+      let pendingAppId = null;
+      let chartInstance = null;
+
+      // AI Study Mode Timer State
+      let aiStudyingTool = null;
+      let aiStartMs = 0;
+      let aiTimerInterval = null;
+
+      // Hold-to-resist state
+      let holdInterval = null;
+      let holdProgress = 0;
+
+      // Web Audio API Soundscape Engine
+      let audioCtx = null;
+      let soundPlaying = false;
+      let soundNodes = {};
+
+      function initAudio() {
+        if (audioCtx) return;
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        audioCtx = new Ctx();
+        const bufferSize = audioCtx.sampleRate * 3;
+        const noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+        const output = noiseBuffer.getChannelData(0);
+        let lastOut = 0;
+        for (let i = 0; i < bufferSize; i++) {
+          const white = Math.random() * 2 - 1;
+          output[i] = (lastOut + 0.02 * white) / 1.02;
+          lastOut = output[i];
+        }
+        const rainSrc = audioCtx.createBufferSource();
+        rainSrc.buffer = noiseBuffer;
+        rainSrc.loop = true;
+        const rainFilter = audioCtx.createBiquadFilter();
+        rainFilter.type = 'bandpass';
+        rainFilter.frequency.value = 1100;
+        const rainGain = audioCtx.createGain();
+        rainGain.gain.value = 0;
+        rainSrc.connect(rainFilter).connect(rainGain).connect(audioCtx.destination);
+        rainSrc.start();
+
+        const brownSrc = audioCtx.createBufferSource();
+        brownSrc.buffer = noiseBuffer;
+        brownSrc.loop = true;
+        const brownFilter = audioCtx.createBiquadFilter();
+        brownFilter.type = 'lowpass';
+        brownFilter.frequency.value = 280;
+        const brownGain = audioCtx.createGain();
+        brownGain.gain.value = 0;
+        brownSrc.connect(brownFilter).connect(brownGain).connect(audioCtx.destination);
+        brownSrc.start();
+
+        const osc1 = audioCtx.createOscillator();
+        const osc2 = audioCtx.createOscillator();
+        osc1.frequency.value = 200;
+        osc2.frequency.value = 240;
+        const gammaGain = audioCtx.createGain();
+        gammaGain.gain.value = 0;
+        osc1.connect(gammaGain);
+        osc2.connect(gammaGain);
+        gammaGain.connect(audioCtx.destination);
+        osc1.start();
+        osc2.start();
+
+        soundNodes = { rainGain, brownGain, gammaGain };
+      }
+
+      function updateSoundVolumes() {
+        if (!audioCtx || !soundNodes.rainGain) return;
+        const r = Number(document.getElementById('mix-rain').value) / 100;
+        const b = Number(document.getElementById('mix-brown').value) / 100;
+        const g = Number(document.getElementById('mix-gamma').value) / 100;
+        soundNodes.rainGain.gain.setTargetAtTime(soundPlaying ? r * 0.35 : 0, audioCtx.currentTime, 0.1);
+        soundNodes.brownGain.gain.setTargetAtTime(soundPlaying ? b * 0.65 : 0, audioCtx.currentTime, 0.1);
+        soundNodes.gammaGain.gain.setTargetAtTime(soundPlaying ? g * 0.04 : 0, audioCtx.currentTime, 0.1);
+      }
+
+      function playChime() {
+        try {
+          initAudio();
+          if (!audioCtx) return;
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(523.25, audioCtx.currentTime);
+          osc.frequency.exponentialRampToValueAtTime(783.99, audioCtx.currentTime + 0.25);
+          gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.8);
+          osc.connect(gain).connect(audioCtx.destination);
+          osc.start();
+          osc.stop(audioCtx.currentTime + 0.85);
+        } catch {}
+      }
+
+      function showToast(msg, tone = 'info') {
+        const container = document.getElementById('toast-container');
+        const el = document.createElement('div');
+        const colors = tone === 'success'
+          ? 'bg-emerald-600 text-white'
+          : tone === 'warn'
+            ? 'bg-rose-600 text-white'
+            : 'bg-slate-800 text-slate-100 border border-slate-700';
+        el.className = `${colors} px-4 py-2.5 rounded-xl text-xs font-semibold shadow-xl pointer-events-auto transition-all`;
+        el.textContent = msg;
+        container.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          setTimeout(() => el.remove(), 250);
+        }, 2800);
+      }
+
+      function isScheduleActiveNow() {
+        if (!state.autoScheduleBlock) return null;
+        const now = new Date();
+        const curMins = now.getHours() * 60 + now.getMinutes();
+        return state.scheduleSlots.find(slot => {
+          if (!slot.enabled) return false;
+          const [sh, sm] = slot.start.split(':').map(Number);
+          const [eh, em] = slot.end.split(':').map(Number);
+          const s = sh * 60 + sm;
+          const e = eh * 60 + em;
+          return curMins >= s && curMins < e;
+        }) || null;
+      }
+
+      function getTargetMins() {
+        if (state.hoursTier === 'custom') return Math.max(60, (Number(state.customHours) || 5) * 60);
+        const found = HOUR_TIERS.find(h => h.id === state.hoursTier);
+        return found ? found.mins : 240;
+      }
+
+      function getExamDisplay() {
+        return state.exam === 'Other Exams' && state.customExam.trim()
+          ? state.customExam.trim()
+          : state.exam;
+      }
+
+      function getDiffMultiplier() {
+        if (state.difficulty === 'hardcore') return 1.5;
+        if (state.difficulty === 'ironman') return 2.0;
+        return 1.0;
+      }
+
+      function getRankTitle(lvl) {
+        if (lvl >= 10) return 'Grandmaster of Focus';
+        if (lvl >= 6) return 'Dopamine Slayer';
+        if (lvl >= 3) return 'Deep Work Knight';
+        return 'Novice Monk';
+      }
+
+      function xpForLevel(lvl) {
+        return lvl * 200;
+      }
+
+      function awardRewards(xpGain, coinGain) {
+        state.xp += Math.round(xpGain);
+        state.coins += Math.round(coinGain);
+        while (state.xp >= xpForLevel(state.level)) {
+          state.xp -= xpForLevel(state.level);
+          state.level += 1;
+          showToast(`🎉 Level Up! You are now Level ${state.level} (${getRankTitle(state.level)})!`, 'success');
+        }
+        saveState();
+        renderHeader();
+      }
+
+      function dealBossDamage(dmg) {
+        const boss = BOSSES[state.bossIndex % BOSSES.length];
+        state.bossHp = Math.max(0, state.bossHp - dmg);
+        if (state.bossHp === 0) {
+          awardRewards(boss.xp, boss.coins);
+          showToast(`🏆 Slayed ${boss.name}! +${boss.xp} XP & +${boss.coins} 🪙!`, 'success');
+          try { if (typeof confetti === 'function') confetti({ particleCount: 90, spread: 80, origin: { y: 0.6 } }); } catch {}
+          state.bossIndex = (state.bossIndex + 1) % BOSSES.length;
+          state.bossHp = BOSSES[state.bossIndex].maxHp;
+        }
+      }
+
+      function applyTheme(themeId) {
+        document.body.classList.remove('theme-forest', 'theme-cyber', 'theme-paper');
+        if (themeId !== 'default') document.body.classList.add(`theme-${themeId}`);
+      }
+
+      function renderHeader() {
+        const isFocusedActive = isRunning && !isBreak;
+        const brandTitle = document.getElementById('app-brand-title');
+        brandTitle.textContent = isFocusedActive ? 'Focused Mode' : 'Focused';
+        brandTitle.classList.toggle('text-emerald-400', isFocusedActive);
+        document.title = isFocusedActive ? `Focused Mode (${formatTime(timerMode === 'stopwatch' ? elapsedStopwatch : secondsLeft)})` : 'Focused — Exam Study & Focused Mode';
+
+        const need = xpForLevel(state.level);
+        const pct = Math.min(100, Math.round((state.xp / need) * 100));
+        document.getElementById('header-level-badge').textContent = `LVL ${state.level}`;
+        document.getElementById('header-rank-badge').textContent = getRankTitle(state.level);
+        document.getElementById('header-xp-bar').style.width = `${pct}%`;
+        document.getElementById('header-xp-text').textContent = `${state.xp}/${need} XP`;
+
+        const hpPct = Math.max(0, Math.min(100, Math.round((state.hp / state.maxHp) * 100)));
+        document.getElementById('header-hp-bar').style.width = `${hpPct}%`;
+        document.getElementById('header-hp-text').textContent = `${state.hp}`;
+
+        document.getElementById('header-exam-pill').textContent = getExamDisplay();
+        document.getElementById('header-combo').textContent = `${state.combo.toFixed(2).replace(/\.00$/, '.0')}x`;
+        document.getElementById('header-streak').textContent = `${state.streak}d`;
+        document.getElementById('header-coins').textContent = state.coins;
+        document.getElementById('shop-coins').textContent = state.coins;
+
+        const strictEffective = state.strictMode || state.difficulty !== 'normal';
+        document.getElementById('header-strict-label').textContent = strictEffective ? 'Strict: ON' : 'Strict: Off';
+        document.getElementById('btn-strict-indicator').classList.toggle('accent-soft', strictEffective);
+        document.getElementById('strict-mode-toggle').checked = strictEffective;
+        document.getElementById('strict-pill').classList.toggle('accent-soft', strictEffective);
+
+        // Schedule Banner & Daily Goal Bar
+        const activeSlot = isScheduleActiveNow();
+        const dot = document.getElementById('schedule-dot');
+        const bannerText = document.getElementById('schedule-banner-text');
+        if (activeSlot) {
+          dot.className = 'w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse';
+          bannerText.textContent = `🔒 Scheduled Study Block Active (${activeSlot.label}) · ${getExamDisplay()} · Distracting apps locked`;
+        } else {
+          dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400';
+          const enabledCount = state.scheduleSlots.filter(s => s.enabled).length;
+          const hrsLabel = state.hoursTier === 'custom' ? `${state.customHours} hrs` : `${state.hoursTier} hrs`;
+          bannerText.textContent = `Preparing for ${getExamDisplay()} · Goal: ${hrsLabel}/day · ${enabledCount} daily schedule(s) armed`;
+        }
+
+        const targetMins = getTargetMins();
+        const goalPct = Math.min(100, Math.round((state.todayFocusMins / targetMins) * 100));
+        document.getElementById('goal-exam-label').textContent = getExamDisplay();
+        document.getElementById('goal-progress-text').textContent = `${state.todayFocusMins}m / ${targetMins}m`;
+        document.getElementById('goal-progress-bar').style.width = `${goalPct}%`;
+      }
+
+      function formatTime(totalSec) {
+        const m = Math.floor(totalSec / 60);
+        const s = totalSec % 60;
+        return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+      }
+
+      function renderTimer() {
+        const display = document.getElementById('timer-display');
+        const ring = document.getElementById('timer-ring');
+        const ringWrap = document.getElementById('ring-wrapper');
+        const phase = document.getElementById('timer-phase-label');
+        const preview = document.getElementById('timer-reward-preview');
+        const circumference = 603.19;
+        const mult = getDiffMultiplier() * state.combo;
+
+        ringWrap.classList.toggle('ring-glow', isRunning);
+
+        const shownTime = timerMode === 'stopwatch' ? formatTime(elapsedStopwatch) : formatTime(secondsLeft);
+        display.textContent = shownTime;
+        document.getElementById('floating-time-display').textContent = shownTime;
+        document.getElementById('floating-mode-label').textContent = isRunning && !isBreak ? 'Focused Mode' : isBreak ? 'Break' : 'Focused Paused';
+
+        const floatPill = document.getElementById('floating-timer-pill');
+        floatPill.classList.toggle('hidden', !floatingVisible);
+        floatPill.classList.toggle('flex', floatingVisible);
+
+        if (timerMode === 'stopwatch') {
+          phase.textContent = isRunning ? 'FOCUSED MODE' : 'FLOW WATCH';
+          const minsEarned = Math.floor(elapsedStopwatch / 60);
+          preview.textContent = `Earned: +${Math.round(minsEarned * 2 * mult)} XP · +${minsEarned} 🪙`;
+          const cycle = (elapsedStopwatch % 60) / 60;
+          ring.style.strokeDashoffset = circumference * (1 - cycle);
+          document.getElementById('stop-btn-text').textContent = elapsedStopwatch >= 60 ? 'Finish & Claim' : 'Reset';
+        } else {
+          phase.textContent = isBreak ? 'RECHARGE BREAK' : isRunning ? 'FOCUSED MODE' : `${state.difficulty.toUpperCase()} FOCUS`;
+          const totalSec = (isBreak ? 5 : baseMinutes) * 60;
+          const progress = totalSec > 0 ? (totalSec - secondsLeft) / totalSec : 0;
+          ring.style.strokeDashoffset = circumference * (1 - progress);
+          preview.textContent = isBreak
+            ? 'Relax your eyes & hydrate'
+            : `+${Math.round(baseMinutes * 2 * mult)} XP · +${baseMinutes} 🪙 · ${Math.round(baseMinutes * 2 * getDiffMultiplier())} DMG`;
+          document.getElementById('stop-btn-text').textContent = isRunning ? 'Abort' : 'Reset';
+        }
+
+        document.getElementById('start-pause-text').textContent = isRunning ? 'Pause' : 'Start Focus';
+        document.querySelectorAll('.mode-btn').forEach(btn => {
+          const active = btn.dataset.mode === timerMode;
+          btn.classList.toggle('accent-bg', active);
+          btn.classList.toggle('text-white', active);
+          btn.classList.toggle('text-muted', !active);
+        });
+        document.querySelectorAll('.diff-btn').forEach(btn => {
+          const active = btn.dataset.diff === state.difficulty;
+          btn.classList.toggle('ring-2', active);
+          btn.classList.toggle('ring-indigo-500', active);
+          btn.classList.toggle('accent-soft', active);
+        });
+        document.getElementById('duration-presets').classList.toggle('hidden', timerMode === 'stopwatch');
+      }
+
+      function completeSession(completedMins, customTag = null) {
+        if (completedMins <= 0) return;
+        const tag = customTag || document.getElementById('session-tag').value;
+        const mult = getDiffMultiplier() * state.combo;
+        const xpGain = Math.round(completedMins * 2 * mult);
+        const coinGain = Math.round(completedMins * getDiffMultiplier());
+        const bossDmg = Math.round(completedMins * 2 * getDiffMultiplier());
+
+        state.todayFocusMins += completedMins;
+        state.sessionsCompleted += 1;
+        state.combo = Math.min(2.0, +(state.combo + 0.25).toFixed(2));
+        state.hp = Math.min(state.maxHp, state.hp + 10);
+        state.weeklyFocus[6] = state.todayFocusMins;
+        state.history.unshift({
+          id: 'h' + Date.now(),
+          tag,
+          mins: completedMins,
+          xp: xpGain,
+          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        });
+        if (state.history.length > 15) state.history.pop();
+
+        dealBossDamage(bossDmg);
+        state.quests.forEach(q => {
+          if (q.type === 'sessions') q.progress += 1;
+          if (q.type === 'mins') q.progress = state.todayFocusMins;
+        });
+
+        awardRewards(xpGain, coinGain);
+        playChime();
+        try { if (typeof confetti === 'function') confetti({ particleCount: 70, spread: 65, origin: { y: 0.65 } }); } catch {}
+        showToast(`✅ ${completedMins}m ${tag} logged! +${xpGain} XP`, 'success');
+        saveState();
+        renderAll();
+      }
+
+      function syncTimerFromClock() {
+        if (!isRunning) return;
+        const now = Date.now();
+        if (timerMode === 'stopwatch') {
+          elapsedStopwatch = Math.max(0, Math.floor((now - stopwatchStartMs) / 1000));
+        } else {
+          secondsLeft = Math.max(0, Math.ceil((timerTargetEndMs - now) / 1000));
+          if (secondsLeft === 0) {
+            clearInterval(timerInterval);
+            timerInterval = null;
+            isRunning = false;
+            if (window.AndroidFocus) { try { window.AndroidFocus.stopFocusedMode(); } catch {} }
+            if (!isBreak) {
+              completeSession(baseMinutes);
+              if (timerMode === 'pomodoro') {
+                isBreak = true;
+                secondsLeft = 5 * 60;
+                showToast('☕ 5-minute recharge break started!', 'info');
+              } else {
+                secondsLeft = baseMinutes * 60;
+              }
+            } else {
+              isBreak = false;
+              secondsLeft = baseMinutes * 60;
+              playChime();
+              showToast('🔔 Break over! Ready for next round.', 'info');
+            }
+          }
+        }
+        renderHeader();
+        renderTimer();
+      }
+
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && isRunning) syncTimerFromClock();
+      });
+
+      function startPauseTimer() {
+        if (isRunning) {
+          syncTimerFromClock();
+          if ((state.strictMode || state.difficulty !== 'normal') && !isBreak) {
+            openMindfulModal('stop_strict');
+            return;
+          }
+          clearInterval(timerInterval);
+          timerInterval = null;
+          isRunning = false;
+          if (window.AndroidFocus) { try { window.AndroidFocus.stopFocusedMode(); } catch {} }
+          renderHeader();
+          renderTimer();
+          return;
+        }
+
+        isRunning = true;
+        if (timerMode === 'stopwatch') {
+          stopwatchStartMs = Date.now() - elapsedStopwatch * 1000;
+        } else {
+          timerTargetEndMs = Date.now() + secondsLeft * 1000;
+        }
+        if (!isBreak && window.AndroidFocus) {
+          try { window.AndroidFocus.startFocusedMode(Math.max(1, Math.ceil(secondsLeft / 60))); } catch {}
+        }
+        if (timerInterval) clearInterval(timerInterval);
+        timerInterval = setInterval(syncTimerFromClock, 500);
+        renderHeader();
+        renderTimer();
+      }
+
+      function stopOrResetTimer() {
+        const strictEffective = state.strictMode || state.difficulty !== 'normal';
+        if (isRunning && strictEffective && !isBreak) {
+          openMindfulModal('stop_strict');
+          return;
+        }
+        if (timerInterval) {
+          clearInterval(timerInterval);
+          timerInterval = null;
+        }
+        isRunning = false;
+        if (window.AndroidFocus) { try { window.AndroidFocus.stopFocusedMode(); } catch {} }
+        if (timerMode === 'stopwatch' && elapsedStopwatch >= 60) {
+          const mins = Math.floor(elapsedStopwatch / 60);
+          elapsedStopwatch = 0;
+          completeSession(mins);
+        } else {
+          elapsedStopwatch = 0;
+          isBreak = false;
+          secondsLeft = baseMinutes * 60;
+        }
+        renderHeader();
+        renderTimer();
+      }
+
+      function renderPlanner() {
+        document.getElementById('exam-options-grid').innerHTML = EXAM_LIST.map(ex => {
+          const active = state.exam === ex;
+          return `
+            <button type="button" data-exam="${ex}" class="elevated px-2.5 py-2 rounded-xl text-xs font-bold transition ${active ? 'accent-bg text-white' : 'hover:opacity-90'}">
+              ${ex}
+            </button>
+          `;
+        }).join('');
+
+        const customWrap = document.getElementById('custom-exam-wrap');
+        customWrap.classList.toggle('hidden', state.exam !== 'Other Exams');
+        document.getElementById('custom-exam-input').value = state.customExam;
+
+        document.getElementById('hours-options-grid').innerHTML = HOUR_TIERS.map(h => {
+          const active = state.hoursTier === h.id;
+          return `
+            <button type="button" data-hours="${h.id}" class="elevated px-2 py-2 rounded-xl text-xs font-bold transition ${active ? 'accent-bg text-white' : 'hover:opacity-90'}">
+              ${h.label}
+            </button>
+          `;
+        }).join('');
+
+        document.getElementById('custom-hours-wrap').classList.toggle('hidden', state.hoursTier !== 'custom');
+        document.getElementById('custom-hours-input').value = state.customHours;
+
+        document.getElementById('schedule-slots-grid').innerHTML = state.scheduleSlots.map(slot => `
+          <div class="elevated p-3 rounded-xl flex items-center justify-between gap-2">
+            <label class="flex items-center gap-2.5 cursor-pointer min-w-0">
+              <input type="checkbox" data-slot-toggle="${slot.id}" ${slot.enabled ? 'checked' : ''} class="w-4 h-4 accent-indigo-500" />
+              <span class="text-xs font-bold truncate">${escapeHtml(slot.label)}</span>
+            </label>
+            <button type="button" data-slot-del="${slot.id}" class="text-muted hover:text-rose-400 text-xs px-1" aria-label="Remove schedule">✕</button>
+          </div>
+        `).join('');
+
+        const autoBadge = document.getElementById('auto-schedule-badge');
+        autoBadge.textContent = state.autoScheduleBlock ? 'ON' : 'OFF';
+        autoBadge.className = state.autoScheduleBlock
+          ? 'px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-500/20 text-emerald-400'
+          : 'px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-500/20 text-muted';
+        document.getElementById('auto-schedule-toggle').checked = state.autoScheduleBlock;
+      }
+
+      function renderTasks() {
+        const list = document.getElementById('task-list');
+        const doneCount = state.tasks.filter(t => t.done).length;
+        document.getElementById('tasks-counter').textContent = `${doneCount}/${state.tasks.length} done`;
+        if (!state.tasks.length) {
+          list.innerHTML = `<li class="text-xs text-muted py-3 text-center">Add a micro-goal to earn +15 XP when checked off.</li>`;
+          return;
+        }
+        list.innerHTML = state.tasks.map(t => `
+          <li class="elevated px-3 py-2 rounded-xl flex items-center justify-between gap-2">
+            <label class="flex items-center gap-2.5 cursor-pointer flex-1 min-w-0">
+              <input type="checkbox" data-task-toggle="${t.id}" ${t.done ? 'checked' : ''} class="w-4 h-4 rounded accent-indigo-500" />
+              <span class="text-xs sm:text-sm truncate ${t.done ? 'line-through text-muted' : ''}">${escapeHtml(t.text)}</span>
+            </label>
+            <button type="button" data-task-del="${t.id}" class="text-muted hover:text-rose-400 text-xs px-1" aria-label="Delete task">✕</button>
+          </li>
+        `).join('');
+      }
+
+      function renderQuestsAndShop() {
+        const boss = BOSSES[state.bossIndex % BOSSES.length];
+        const hpPct = Math.round((state.bossHp / boss.maxHp) * 100);
+        document.getElementById('boss-avatar').textContent = boss.emoji;
+        document.getElementById('boss-name').textContent = `Boss Lv.${boss.level}: ${boss.name}`;
+        document.getElementById('boss-desc').textContent = boss.desc;
+        document.getElementById('boss-hp-text').textContent = `${state.bossHp} / ${boss.maxHp} HP`;
+        document.getElementById('boss-reward-text').textContent = `Reward: +${boss.xp} XP · +${boss.coins} 🪙`;
+        document.getElementById('boss-hp-bar').style.width = `${hpPct}%`;
+
+        document.getElementById('mini-boss-emoji').textContent = boss.emoji;
+        document.getElementById('mini-boss-name').textContent = `Lv.${boss.level} ${boss.name}`;
+        document.getElementById('mini-boss-bar').style.width = `${hpPct}%`;
+        document.getElementById('mini-boss-hp').textContent = `${state.bossHp}/${boss.maxHp}`;
+
+        document.getElementById('quests-list').innerHTML = state.quests.map(q => {
+          const pct = Math.min(100, Math.round((q.progress / q.target) * 100));
+          const ready = q.progress >= q.target && !q.claimed;
+          return `
+            <div class="elevated p-3.5 rounded-xl">
+              <div class="flex items-center justify-between gap-2 mb-2">
+                <div>
+                  <div class="text-xs sm:text-sm font-bold">${escapeHtml(q.title)}</div>
+                  <div class="text-[11px] text-muted">+${q.rewardXp} XP · +${q.rewardCoins} 🪙</div>
+                </div>
+                <button type="button" data-claim-quest="${q.id}" ${ready ? '' : 'disabled'}
+                  class="px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                    q.claimed ? 'bg-emerald-500/15 text-emerald-400' :
+                    ready ? 'accent-bg text-white hover:opacity-95' : 'opacity-40 elevated cursor-not-allowed'
+                  }">
+                  ${q.claimed ? 'Claimed' : ready ? 'Claim' : `${Math.min(q.progress, q.target)}/${q.target}`}
+                </button>
+              </div>
+              <div class="w-full h-1.5 rounded-full bg-black/20 overflow-hidden">
+                <div class="h-full accent-bg transition-all" style="width: ${pct}%;"></div>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        const themes = [
+          { id: 'default', name: 'Midnight Obsidian', desc: 'Deep focus dark mode', cost: 0 },
+          { id: 'forest', name: 'Emerald Sanctuary', desc: 'Calming forest green palette', cost: 60 },
+          { id: 'cyber', name: 'Cyber Neon', desc: 'High-contrast synthwave focus', cost: 90 },
+          { id: 'paper', name: 'Warm Paper', desc: 'Daylight e-ink study theme', cost: 75 }
+        ];
+
+        const healHtml = `
+          <div class="elevated p-3.5 rounded-xl flex items-center justify-between gap-3 border border-emerald-500/30">
+            <div>
+              <div class="text-xs sm:text-sm font-bold text-emerald-400">❤️ Focus Potion (+35 HP)</div>
+              <div class="text-[11px] text-muted">Restore Focus HP lost in Ironman mode</div>
+            </div>
+            <button type="button" id="btn-buy-potion" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 text-white hover:opacity-95">
+              Buy · 🪙 40
+            </button>
+          </div>
+        `;
+
+        document.getElementById('shop-list').innerHTML = healHtml + themes.map(th => {
+          const unlocked = state.unlockedThemes.includes(th.id);
+          const active = state.theme === th.id;
+          return `
+            <div class="elevated p-3.5 rounded-xl flex items-center justify-between gap-3">
+              <div>
+                <div class="text-xs sm:text-sm font-bold">${th.name}</div>
+                <div class="text-[11px] text-muted">${th.desc}</div>
+              </div>
+              <button type="button" data-theme-action="${th.id}" data-theme-cost="${th.cost}"
+                class="px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                  active ? 'bg-emerald-500/20 text-emerald-400' :
+                  unlocked ? 'accent-soft hover:opacity-90' : 'accent-bg text-white hover:opacity-95'
+                }">
+                ${active ? 'Equipped' : unlocked ? 'Equip' : `Unlock · 🪙 ${th.cost}`}
+              </button>
+            </div>
+          `;
+        }).join('');
+
+        const badges = [
+          { name: 'First Blood', icon: '🗡️', unlocked: state.sessionsCompleted >= 1, req: '1+ Session' },
+          { name: 'Combo Master', icon: '⚡', unlocked: state.combo >= 1.5, req: '1.5x+ Combo' },
+          { name: 'Urge Slayer', icon: '🛡️', unlocked: state.urgesResisted >= 5, req: '5+ Urges' },
+          { name: 'Deep Monk', icon: '🧘', unlocked: state.todayFocusMins >= 90, req: '90m+ Today' }
+        ];
+        document.getElementById('badges-grid').innerHTML = badges.map(b => `
+          <div class="elevated p-3 rounded-xl text-center ${b.unlocked ? 'ring-1 ring-amber-400/50' : 'opacity-45'}">
+            <div class="text-2xl mb-1">${b.icon}</div>
+            <div class="text-xs font-bold">${b.name}</div>
+            <div class="text-[10px] text-muted">${b.unlocked ? 'Unlocked' : b.req}</div>
+          </div>
+        `).join('');
+      }
+
+      function renderBlocker() {
+        const activeSlot = isScheduleActiveNow();
+        document.getElementById('blocked-apps-list').innerHTML = state.blockedApps.map(app => {
+          const pct = Math.min(100, Math.round((app.usedMins / app.budgetMins) * 100));
+          const forcedNow = app.blocked && (activeSlot || isRunning);
+          return `
+            <div class="elevated p-3.5 rounded-xl flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center gap-3 min-w-[155px]">
+                <span class="text-xl">${app.icon}</span>
+                <div>
+                  <div class="text-xs sm:text-sm font-bold">${escapeHtml(app.name)}</div>
+                  <div class="text-[11px] text-muted tabular-nums">${app.usedMins}m / ${app.budgetMins}m daily · ${forcedNow ? '🔒 Locked Now' : 'Scheduled'}</div>
+                </div>
+              </div>
+              <div class="flex items-center gap-2.5 flex-1 justify-end">
+                <div class="w-16 sm:w-24 h-1.5 rounded-full bg-black/20 overflow-hidden hidden sm:block">
+                  <div class="h-full ${pct >= 90 ? 'bg-rose-500' : 'bg-amber-400'}" style="width: ${pct}%;"></div>
+                </div>
+                <button type="button" data-simulate-app="${app.id}" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-black/20 hover:bg-black/30">
+                  Test Block
+                </button>
+                <button type="button" data-toggle-block="${app.id}" class="px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                  app.blocked ? 'bg-rose-500/20 text-rose-400' : 'bg-emerald-500/20 text-emerald-400'
+                }">
+                  ${app.blocked ? 'Blocked' : 'Allowed'}
+                </button>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        // AI Study Tools List
+        document.getElementById('ai-tools-list').innerHTML = state.aiTools.map(ai => `
+          <div class="elevated px-3 py-2.5 rounded-xl flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+              <span class="text-lg">${ai.icon}</span>
+              <span class="text-xs font-bold">${escapeHtml(ai.name)}</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" data-start-ai="${ai.id}" class="accent-soft px-2.5 py-1 rounded-lg text-[11px] font-bold hover:opacity-90">
+                Study &amp; Track
+              </button>
+              <button type="button" data-toggle-ai="${ai.id}" class="px-2 py-1 rounded-lg text-[10px] font-bold ${ai.allowed ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-400'}">
+                ${ai.allowed ? 'Allowed' : 'Blocked'}
+              </button>
+            </div>
+          </div>
+        `).join('');
+
+        const ytBadge = document.getElementById('yt-study-badge');
+        ytBadge.textContent = state.ytStudyMode ? 'ACTIVE' : 'OFF';
+        ytBadge.className = state.ytStudyMode
+          ? 'px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-500/20 text-emerald-400'
+          : 'px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-500/20 text-muted';
+        document.getElementById('yt-study-toggle').checked = state.ytStudyMode;
+
+        document.getElementById('yt-channels-list').innerHTML = state.ytChannels.map((ch, idx) => `
+          <span class="elevated px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5">
+            <span>${escapeHtml(ch)}</span>
+            <button type="button" data-del-channel="${idx}" class="text-muted hover:text-rose-400" aria-label="Remove channel">✕</button>
+          </span>
+        `).join('');
+      }
+
+      const ROOM_DATA = {
+        exam: [
+          { name: 'Aarav S.', goal: 'SSC Quant Mock #12', mins: 135, status: 'Ironman', avatar: '🧑‍🎓' },
+          { name: 'Priya M.', goal: 'UPSC Polity Notes', mins: 110, status: 'Hardcore', avatar: '👩‍🔬' },
+          { name: 'Rohan K.', goal: 'RRB Reasoning Drills', mins: 85, status: 'Focused Mode', avatar: '📚' },
+          { name: 'Neha V.', goal: 'NEET Biology NCERT', mins: 60, status: 'Short Break', avatar: '✏️' }
+        ],
+        dev: [
+          { name: 'Kabir D.', goal: 'TypeScript API Refactor', mins: 145, status: 'Ironman', avatar: '👨‍💻' },
+          { name: 'Elena R.', goal: 'System Design Notes', mins: 95, status: 'Focused Mode', avatar: '⚡' },
+          { name: 'Sam T.', goal: 'LeetCode Graphs', mins: 70, status: 'Focused Mode', avatar: '🧩' },
+          { name: 'Maya L.', goal: 'UI Accessibility Audit', mins: 50, status: 'Short Break', avatar: '🎨' }
+        ],
+        detox: [
+          { name: 'Ananya P.', goal: 'Zero Reels Day 5', mins: 120, status: 'Ironman', avatar: '🌿' },
+          { name: 'Vikram N.', goal: 'Deep Reading (Atomic Habits)', mins: 90, status: 'Focused Mode', avatar: '📖' },
+          { name: 'Zara H.', goal: 'Morning Journaling', mins: 45, status: 'Focused Mode', avatar: '☕' },
+          { name: 'Dev K.', goal: 'Evening Study Block', mins: 35, status: 'Short Break', avatar: '🌙' }
+        ]
+      };
+
+      function renderRooms() {
+        const roomKey = document.getElementById('room-select').value;
+        const peers = ROOM_DATA[roomKey] || ROOM_DATA.exam;
+
+        document.getElementById('room-peers-grid').innerHTML = peers.map(p => `
+          <div class="elevated p-3.5 rounded-xl flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-black/20 flex items-center justify-center text-xl">${p.avatar}</div>
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center justify-between gap-1">
+                <span class="text-xs sm:text-sm font-bold truncate">${p.name}</span>
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${p.status === 'Ironman' ? 'bg-rose-500/20 text-rose-400' : 'accent-soft'}">${p.status}</span>
+              </div>
+              <div class="text-[11px] text-muted truncate mt-0.5">${p.goal}</div>
+            </div>
+          </div>
+        `).join('');
+
+        const combined = [
+          ...peers.map(p => ({ name: p.name, mins: p.mins, isYou: false })),
+          { name: 'You', mins: state.todayFocusMins, isYou: true }
+        ].sort((a, b) => b.mins - a.mins);
+
+        document.getElementById('room-leaderboard').innerHTML = combined.map((entry, i) => `
+          <div class="elevated px-3.5 py-2.5 rounded-xl flex items-center justify-between ${entry.isYou ? 'ring-1 ring-indigo-500 accent-soft' : ''}">
+            <div class="flex items-center gap-2.5">
+              <span class="w-5 text-xs font-extrabold tabular-nums ${i === 0 ? 'text-yellow-400' : 'text-muted'}">#${i + 1}</span>
+              <span class="text-xs sm:text-sm font-bold">${entry.name}</span>
+            </div>
+            <span class="text-xs font-extrabold tabular-nums">${entry.mins}m</span>
+          </div>
+        `).join('');
+      }
+
+      function renderAnalytics() {
+        document.getElementById('kpi-today-focus').textContent = `${state.todayFocusMins}m`;
+        document.getElementById('kpi-sessions').textContent = state.sessionsCompleted;
+        document.getElementById('kpi-urges').textContent = state.urgesResisted;
+        document.getElementById('kpi-saved').textContent = `${state.urgesResisted * 12 + Math.round(state.todayFocusMins * 0.4)}m`;
+
+        const logEl = document.getElementById('session-log-list');
+        if (!state.history.length) {
+          logEl.innerHTML = `<div class="text-muted py-2">No sessions logged yet. Start your first focus round!</div>`;
+        } else {
+          logEl.innerHTML = state.history.map(h => `
+            <div class="elevated px-3.5 py-2.5 rounded-xl flex items-center justify-between">
+              <div class="flex items-center gap-2.5">
+                <span class="accent-soft px-2 py-0.5 rounded-md font-bold">${escapeHtml(h.tag)}</span>
+                <span class="font-semibold">${h.mins}m Logged</span>
+              </div>
+              <div class="flex items-center gap-3 text-muted tabular-nums">
+                <span class="text-emerald-400 font-bold">+${h.xp} XP</span>
+                <span>${h.time}</span>
+              </div>
+            </div>
+          `).join('');
+        }
+
+        const canvas = document.getElementById('analytics-chart');
+        if (typeof Chart === 'undefined' || !canvas) return;
+        const labels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Today'];
+        if (chartInstance) chartInstance.destroy();
+        chartInstance = new Chart(canvas, {
+          type: 'bar',
+          data: {
+            labels,
+            datasets: [
+              { label: 'Focus + AI Study (mins)', data: state.weeklyFocus, backgroundColor: 'rgba(99, 102, 241, 0.85)', borderRadius: 6 },
+              { label: 'Distraction (mins)', data: state.weeklyDistraction, backgroundColor: 'rgba(244, 63, 94, 0.65)', borderRadius: 6 }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { labels: { color: '#94a3b8', font: { size: 11 } } } },
+            scales: {
+              x: { ticks: { color: '#94a3b8' }, grid: { display: false } },
+              y: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(148,163,184,0.1)' } }
+            }
+          }
+        });
+      }
+
+      function openMindfulModal(action, appId = null) {
+        pendingMindfulAction = action;
+        pendingAppId = appId;
+        holdProgress = 0;
+        document.getElementById('hold-progress-bar').style.width = '0%';
+        const modal = document.getElementById('mindful-modal');
+        const title = document.getElementById('mindful-title');
+        const sub = document.getElementById('mindful-subtitle');
+        const proceedBtn = document.getElementById('btn-mindful-proceed');
+
+        if (action === 'stop_strict') {
+          title.textContent = state.difficulty === 'ironman' ? 'Ironman Lock Active!' : 'Strict Mode Active';
+          sub.textContent = state.difficulty === 'ironman'
+            ? 'Quitting early in Ironman Mode costs -25 HP and resets your Combo to 1.0x. Hold 2.5s to stay in Focused Mode!'
+            : 'Hold 2.5s to overcome the urge to quit and deal 25 DMG to the Boss!';
+          proceedBtn.textContent = state.difficulty === 'ironman' ? 'Forfeit (-25 HP & Reset Combo)' : 'Break Strict Lock';
+        } else {
+          const app = state.blockedApps.find(a => a.id === appId);
+          title.textContent = `${app ? app.name : 'App'} is Blocked`;
+          sub.textContent = 'Hold the Shield button for 2.5s to shatter this scroll urge (+20 XP & 25 Boss DMG).';
+          proceedBtn.textContent = 'Give In (-10 HP, +5m Scroll)';
+        }
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      }
+
+      function closeMindfulModal() {
+        if (holdInterval) { clearInterval(holdInterval); holdInterval = null; }
+        const modal = document.getElementById('mindful-modal');
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        pendingMindfulAction = null;
+        pendingAppId = null;
+      }
+
+      function completeUrgeChallenge() {
+        if (holdInterval) { clearInterval(holdInterval); holdInterval = null; }
+        state.urgesResisted += 1;
+        state.quests.forEach(q => { if (q.type === 'urges') q.progress += 1; });
+        dealBossDamage(25);
+        awardRewards(20, 10);
+        playChime();
+        showToast('🛡️ Urge Shattered! +20 XP · 25 Boss DMG!', 'success');
+        saveState();
+        closeMindfulModal();
+        renderAll();
+      }
+
+      function switchTab(tabId) {
+        activeTab = tabId;
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+        document.getElementById(`tab-${tabId}`).classList.remove('hidden');
+        document.querySelectorAll('.nav-tab').forEach(btn => {
+          const isAct = btn.dataset.tab === tabId;
+          btn.classList.toggle('accent-bg', isAct);
+          btn.classList.toggle('text-white', isAct);
+          btn.classList.toggle('text-muted', !isAct);
+        });
+        if (tabId === 'analytics') renderAnalytics();
+        if (tabId === 'rooms') renderRooms();
+      }
+
+      function escapeHtml(str) {
+        return String(str).replace(/[&<>"']/g, c => ({
+          '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[c]));
+      }
+
+      function renderAll() {
+        applyTheme(state.theme);
+        renderHeader();
+        renderTimer();
+        renderPlanner();
+        renderTasks();
+        renderQuestsAndShop();
+        renderBlocker();
+        renderRooms();
+        if (activeTab === 'analytics') renderAnalytics();
+      }
+
+      // Event Listeners
+      document.querySelectorAll('.nav-tab').forEach(btn => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+      });
+      document.getElementById('btn-open-planner').addEventListener('click', () => switchTab('planner'));
+      document.getElementById('btn-edit-schedule-banner').addEventListener('click', () => switchTab('planner'));
+
+      document.getElementById('btn-toggle-floating').addEventListener('click', () => {
+        floatingVisible = !floatingVisible;
+        renderTimer();
+      });
+      document.getElementById('btn-close-floating').addEventListener('click', e => {
+        e.stopPropagation();
+        floatingVisible = false;
+        renderTimer();
+      });
+      document.getElementById('floating-timer-pill').addEventListener('click', () => switchTab('timer'));
+
+      document.querySelectorAll('.mode-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (isRunning) { showToast('Pause or abort the active timer first.', 'warn'); return; }
+          timerMode = btn.dataset.mode;
+          isBreak = false;
+          elapsedStopwatch = 0;
+          secondsLeft = baseMinutes * 60;
+          renderTimer();
+        });
+      });
+
+      document.querySelectorAll('.diff-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (isRunning) { showToast('Cannot change difficulty mid-session.', 'warn'); return; }
+          state.difficulty = btn.dataset.diff;
+          if (state.difficulty !== 'normal') state.strictMode = true;
+          saveState();
+          renderAll();
+          showToast(`Difficulty set to ${state.difficulty.toUpperCase()}!`, 'info');
+        });
+      });
+
+      document.querySelectorAll('.preset-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (isRunning) { showToast('Pause or reset before changing duration.', 'warn'); return; }
+          baseMinutes = Number(btn.dataset.mins);
+          document.getElementById('custom-mins-input').value = baseMinutes;
+          isBreak = false;
+          secondsLeft = baseMinutes * 60;
+          renderTimer();
+        });
+      });
+
+      document.getElementById('btn-set-custom').addEventListener('click', () => {
+        if (isRunning) { showToast('Pause or reset before changing duration.', 'warn'); return; }
+        const val = Math.max(1, Math.min(180, Number(document.getElementById('custom-mins-input').value) || 25));
+        baseMinutes = val;
+        isBreak = false;
+        secondsLeft = val * 60;
+        renderTimer();
+      });
+
+      document.getElementById('btn-start-pause').addEventListener('click', startPauseTimer);
+      document.getElementById('btn-finish-early').addEventListener('click', stopOrResetTimer);
+
+      function toggleStrict() {
+        if (isRunning && (state.strictMode || state.difficulty !== 'normal')) {
+          showToast('Cannot disable Strict Mode while a session is running!', 'warn');
+          return;
+        }
+        state.strictMode = !state.strictMode;
+        if (!state.strictMode) state.difficulty = 'normal';
+        saveState();
+        renderAll();
+      }
+      document.getElementById('strict-mode-toggle').addEventListener('change', toggleStrict);
+      document.getElementById('btn-strict-indicator').addEventListener('click', toggleStrict);
+
+      // Exam & Schedule Planner Events
+      document.getElementById('exam-options-grid').addEventListener('click', e => {
+        const ex = e.target.dataset.exam;
+        if (!ex) return;
+        state.exam = ex;
+        saveState();
+        renderAll();
+      });
+      document.getElementById('custom-exam-input').addEventListener('input', e => {
+        state.customExam = e.target.value;
+        saveState();
+        renderHeader();
+      });
+      document.getElementById('hours-options-grid').addEventListener('click', e => {
+        const h = e.target.dataset.hours;
+        if (!h) return;
+        state.hoursTier = h;
+        saveState();
+        renderAll();
+      });
+      document.getElementById('custom-hours-input').addEventListener('input', e => {
+        state.customHours = Math.max(1, Math.min(16, Number(e.target.value) || 5));
+        saveState();
+        renderHeader();
+      });
+      document.getElementById('schedule-slots-grid').addEventListener('change', e => {
+        const id = e.target.dataset.slotToggle;
+        if (!id) return;
+        const slot = state.scheduleSlots.find(s => s.id === id);
+        if (slot) { slot.enabled = e.target.checked; saveState(); renderAll(); }
+      });
+      document.getElementById('schedule-slots-grid').addEventListener('click', e => {
+        const id = e.target.dataset.slotDel;
+        if (!id) return;
+        state.scheduleSlots = state.scheduleSlots.filter(s => s.id !== id);
+        saveState();
+        renderAll();
+      });
+      document.getElementById('btn-add-custom-slot').addEventListener('click', () => {
+        const start = document.getElementById('custom-slot-start').value;
+        const end = document.getElementById('custom-slot-end').value;
+        if (!start || !end) return;
+        state.scheduleSlots.push({
+          id: 's' + Date.now(),
+          label: `${start} - ${end}`,
+          start,
+          end,
+          enabled: true
+        });
+        saveState();
+        renderAll();
+        showToast(`Schedule ${start} - ${end} added!`, 'success');
+      });
+      document.getElementById('auto-schedule-toggle').addEventListener('change', e => {
+        state.autoScheduleBlock = e.target.checked;
+        saveState();
+        renderAll();
+      });
+
+      // Tasks
+      document.getElementById('task-form').addEventListener('submit', e => {
+        e.preventDefault();
+        const inp = document.getElementById('task-input');
+        const txt = inp.value.trim();
+        if (!txt) return;
+        state.tasks.unshift({ id: 't' + Date.now(), text: txt, done: false });
+        inp.value = '';
+        saveState();
+        renderTasks();
+      });
+      document.getElementById('task-list').addEventListener('click', e => {
+        const delId = e.target.dataset.taskDel;
+        if (delId) { state.tasks = state.tasks.filter(t => t.id !== delId); saveState(); renderTasks(); }
+      });
+      document.getElementById('task-list').addEventListener('change', e => {
+        const togId = e.target.dataset.taskToggle;
+        if (!togId) return;
+        const t = state.tasks.find(x => x.id === togId);
+        if (t) {
+          t.done = e.target.checked;
+          if (t.done) { awardRewards(15, 5); showToast('✓ Goal completed! +15 XP', 'success'); }
+          saveState();
+          renderTasks();
+        }
+      });
+
+      // Sound Mixer
+      document.getElementById('btn-sound-master').addEventListener('click', () => {
+        initAudio();
+        if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+        soundPlaying = !soundPlaying;
+        document.getElementById('sound-master-label').textContent = soundPlaying ? 'Mute' : 'Play';
+        updateSoundVolumes();
+      });
+      ['rain', 'brown', 'gamma'].forEach(key => {
+        document.getElementById(`mix-${key}`).addEventListener('input', e => {
+          document.getElementById(`val-${key}`).textContent = `${e.target.value}%`;
+          updateSoundVolumes();
+        });
+      });
+
+      // Quests & Shop
+      document.getElementById('quests-list').addEventListener('click', e => {
+        const qId = e.target.dataset.claimQuest;
+        if (!qId) return;
+        const q = state.quests.find(x => x.id === qId);
+        if (q && q.progress >= q.target && !q.claimed) {
+          q.claimed = true;
+          awardRewards(q.rewardXp, q.rewardCoins);
+          showToast(`🎁 Quest claimed! +${q.rewardXp} XP · +${q.rewardCoins} 🪙`, 'success');
+          saveState();
+          renderQuestsAndShop();
+        }
+      });
+      document.getElementById('shop-list').addEventListener('click', e => {
+        if (e.target.id === 'btn-buy-potion') {
+          if (state.coins < 40) { showToast('Need 40 🪙 for Focus Potion!', 'warn'); return; }
+          if (state.hp >= state.maxHp) { showToast('HP is already full!', 'info'); return; }
+          state.coins -= 40;
+          state.hp = Math.min(state.maxHp, state.hp + 35);
+          saveState();
+          renderAll();
+          showToast('❤️ Restored +35 Focus HP!', 'success');
+          return;
+        }
+        const thId = e.target.dataset.themeAction;
+        if (!thId) return;
+        const cost = Number(e.target.dataset.themeCost || 0);
+        if (state.unlockedThemes.includes(thId)) {
+          state.theme = thId;
+          saveState();
+          renderAll();
+          showToast('🎨 Theme equipped!', 'success');
+        } else if (state.coins >= cost) {
+          state.coins -= cost;
+          state.unlockedThemes.push(thId);
+          state.theme = thId;
+          saveState();
+          renderAll();
+          showToast('✨ Theme unlocked & equipped!', 'success');
+        } else {
+          showToast(`Need ${cost - state.coins} more 🪙!`, 'warn');
+        }
+      });
+
+      // Blocker & AI Study Mode
+      document.getElementById('blocked-apps-list').addEventListener('click', e => {
+        const toggleId = e.target.dataset.toggleBlock;
+        const simId = e.target.dataset.simulateApp;
+        if (toggleId) {
+          const app = state.blockedApps.find(a => a.id === toggleId);
+          if (app) { app.blocked = !app.blocked; saveState(); renderBlocker(); }
+        }
+        if (simId) {
+          const app = state.blockedApps.find(a => a.id === simId);
+          if (app && app.blocked) {
+            openMindfulModal('test_app', simId);
+          } else if (app) {
+            app.usedMins += 5;
+            saveState();
+            renderBlocker();
+            showToast(`Opened ${app.name} (+5m logged).`, 'info');
+          }
+        }
+      });
+
+      document.getElementById('ai-tools-list').addEventListener('click', e => {
+        const startId = e.target.dataset.startAi;
+        const toggleId = e.target.dataset.toggleAi;
+        if (toggleId) {
+          const ai = state.aiTools.find(a => a.id === toggleId);
+          if (ai) { ai.allowed = !ai.allowed; saveState(); renderBlocker(); }
+        }
+        if (startId) {
+          const ai = state.aiTools.find(a => a.id === startId);
+          if (!ai || !ai.allowed) { showToast('Enable this AI tool first to study with it.', 'warn'); return; }
+          aiStudyingTool = ai;
+          aiStartMs = Date.now();
+          document.getElementById('ai-active-name').textContent = `Studying with ${ai.name}`;
+          document.getElementById('ai-active-timer-box').classList.remove('hidden');
+          document.getElementById('ai-study-status-badge').textContent = 'TRACKING';
+          if (aiTimerInterval) clearInterval(aiTimerInterval);
+          aiTimerInterval = setInterval(() => {
+            const sec = Math.floor((Date.now() - aiStartMs) / 1000);
+            document.getElementById('ai-active-elapsed').textContent = formatTime(sec);
+          }, 500);
+          window.open(ai.url, '_blank', 'noopener,noreferrer');
+        }
+      });
+
+      document.getElementById('btn-stop-ai-study').addEventListener('click', () => {
+        if (!aiStudyingTool) return;
+        clearInterval(aiTimerInterval);
+        aiTimerInterval = null;
+        const elapsedMins = Math.max(1, Math.round((Date.now() - aiStartMs) / 60000));
+        const name = aiStudyingTool.name;
+        aiStudyingTool = null;
+        document.getElementById('ai-active-timer-box').classList.add('hidden');
+        document.getElementById('ai-study-status-badge').textContent = 'READY';
+        completeSession(elapsedMins, `AI Study (${name})`);
+      });
+
+      document.getElementById('btn-test-mindful').addEventListener('click', () => openMindfulModal('test_app', 'a1'));
+      document.getElementById('yt-study-toggle').addEventListener('change', e => {
+        state.ytStudyMode = e.target.checked;
+        saveState();
+        renderBlocker();
+      });
+      document.getElementById('yt-channel-form').addEventListener('submit', e => {
+        e.preventDefault();
+        const inp = document.getElementById('yt-channel-input');
+        const val = inp.value.trim();
+        if (!val) return;
+        if (!state.ytChannels.includes(val)) { state.ytChannels.push(val); saveState(); renderBlocker(); }
+        inp.value = '';
+      });
+      document.getElementById('yt-channels-list').addEventListener('click', e => {
+        const idx = e.target.dataset.delChannel;
+        if (idx !== undefined) { state.ytChannels.splice(Number(idx), 1); saveState(); renderBlocker(); }
+      });
+      document.getElementById('room-select').addEventListener('change', renderRooms);
+
+      // Hold-to-Resist button
+      const stayBtn = document.getElementById('btn-mindful-stay');
+      function startHold(e) {
+        e.preventDefault();
+        if (holdInterval) clearInterval(holdInterval);
+        holdInterval = setInterval(() => {
+          holdProgress += 4;
+          document.getElementById('hold-progress-bar').style.width = `${Math.min(100, holdProgress)}%`;
+          if (holdProgress >= 100) completeUrgeChallenge();
+        }, 100);
+      }
+      function stopHold() {
+        if (holdInterval) { clearInterval(holdInterval); holdInterval = null; }
+        holdProgress = 0;
+        document.getElementById('hold-progress-bar').style.width = '0%';
+      }
+      stayBtn.addEventListener('mousedown', startHold);
+      stayBtn.addEventListener('touchstart', startHold, { passive: false });
+      stayBtn.addEventListener('mouseup', stopHold);
+      stayBtn.addEventListener('mouseleave', stopHold);
+      stayBtn.addEventListener('touchend', stopHold);
+      stayBtn.addEventListener('touchcancel', stopHold);
+
+      document.getElementById('btn-mindful-proceed').addEventListener('click', () => {
+        if (pendingMindfulAction === 'stop_strict') {
+          if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+          isRunning = false;
+          elapsedStopwatch = 0;
+          secondsLeft = baseMinutes * 60;
+          if (state.difficulty === 'ironman') {
+            state.hp = Math.max(0, state.hp - 25);
+            state.combo = 1.0;
+            showToast('💥 Ironman broken! -25 HP & Combo reset.', 'warn');
+          } else {
+            state.combo = 1.0;
+            showToast('Strict session ended early. Combo reset.', 'warn');
+          }
+        } else if (pendingAppId) {
+          const app = state.blockedApps.find(a => a.id === pendingAppId);
+          if (app) {
+            app.usedMins += 5;
+            state.weeklyDistraction[6] += 5;
+            state.hp = Math.max(0, state.hp - 10);
+            showToast(`Unlocked ${app.name} for 5m (-10 HP).`, 'warn');
+          }
+        }
+        saveState();
+        closeMindfulModal();
+        renderAll();
+      });
+
+      document.getElementById('btn-reset-data').addEventListener('click', () => {
+        state = structuredClone(DEFAULT_STATE);
+        saveState();
+        renderAll();
+        showToast('Progress reset to starter state.', 'info');
+      });
+
+      // Native Android APK Bridge Handlers
+      let nativeInstalledApps = [];
+      let selectedNativePkgs = new Set();
+      try {
+        const savedPkgs = JSON.parse(localStorage.getItem('focus_native_pkgs') || '[]');
+        savedPkgs.forEach(p => selectedNativePkgs.add(p));
+      } catch {}
+
+      function syncNativeBlockedApps() {
+        const reelsOnly = document.getElementById('chk-reels-only').checked;
+        const csv = Array.from(selectedNativePkgs).join(',');
+        try { localStorage.setItem('focus_native_pkgs', JSON.stringify(Array.from(selectedNativePkgs))); } catch {}
+        if (window.AndroidFocus) {
+          try { window.AndroidFocus.saveBlockedApps(csv, reelsOnly); } catch {}
+        }
+      }
+
+      function renderNativeAppsPicker() {
+        const box = document.getElementById('native-apps-picker');
+        if (!nativeInstalledApps.length) return;
+        box.innerHTML = nativeInstalledApps.map(app => `
+          <label class="elevated px-2.5 py-2 rounded-lg flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" data-native-pkg="${escapeHtml(app.pkg)}" ${selectedNativePkgs.has(app.pkg) ? 'checked' : ''} class="w-4 h-4 accent-indigo-500" />
+            <span class="truncate font-semibold">${escapeHtml(app.name)}</span>
+          </label>
+        `).join('');
+      }
+
+      document.getElementById('btn-load-phone-apps').addEventListener('click', () => {
+        if (!window.AndroidFocus) {
+          showToast('Open inside your Android APK to list installed phone apps.', 'info');
+          return;
+        }
+        try {
+          nativeInstalledApps = JSON.parse(window.AndroidFocus.getInstalledAppsJson() || '[]');
+          renderNativeAppsPicker();
+          showToast(`Loaded ${nativeInstalledApps.length} phone apps!`, 'success');
+        } catch {
+          showToast('Could not load installed apps.', 'warn');
+        }
+      });
+
+      document.getElementById('btn-android-perms').addEventListener('click', () => {
+        if (!window.AndroidFocus) {
+          showToast('Permissions screen opens inside the native Android APK.', 'info');
+          return;
+        }
+        try { window.AndroidFocus.openPermissionSettings(); } catch {}
+      });
+
+      document.getElementById('native-apps-picker').addEventListener('change', e => {
+        const pkg = e.target.dataset.nativePkg;
+        if (!pkg) return;
+        if (e.target.checked) selectedNativePkgs.add(pkg);
+        else selectedNativePkgs.delete(pkg);
+        syncNativeBlockedApps();
+        showToast(`${selectedNativePkgs.size} phone app(s) selected for blocking.`, 'info');
+      });
+
+      document.getElementById('chk-reels-only').addEventListener('change', syncNativeBlockedApps);
+
+      // First-Time Onboarding Wizard
+      function renderOnboarding() {
+        document.getElementById('onb-exam-grid').innerHTML = EXAM_LIST.map(ex => `
+          <button type="button" data-onb-exam="${ex}" class="elevated px-2 py-2 rounded-xl text-[11px] font-bold transition ${state.exam === ex ? 'accent-bg text-white' : ''}">
+            ${ex}
+          </button>
+        `).join('');
+        const cExam = document.getElementById('onb-custom-exam');
+        cExam.classList.toggle('hidden', state.exam !== 'Other Exams');
+        cExam.value = state.customExam;
+
+        document.getElementById('onb-hours-grid').innerHTML = HOUR_TIERS.map(h => `
+          <button type="button" data-onb-hours="${h.id}" class="elevated px-2 py-2 rounded-xl text-[11px] font-bold transition ${state.hoursTier === h.id ? 'accent-bg text-white' : ''}">
+            ${h.label}
+          </button>
+        `).join('');
+        document.getElementById('onb-custom-hours-wrap').classList.toggle('hidden', state.hoursTier !== 'custom');
+        document.getElementById('onb-custom-hours').value = state.customHours;
+
+        document.getElementById('onb-slots-grid').innerHTML = state.scheduleSlots.map(slot => `
+          <label class="elevated px-2.5 py-2 rounded-xl flex items-center gap-2 cursor-pointer text-[11px] font-semibold">
+            <input type="checkbox" data-onb-slot="${slot.id}" ${slot.enabled ? 'checked' : ''} class="w-4 h-4 accent-indigo-500" />
+            <span class="truncate">${escapeHtml(slot.label)}</span>
+          </label>
+        `).join('');
+      }
+
+      function openOnboardingIfFirstRun() {
+        if (state.onboardingDone) return;
+        renderOnboarding();
+        const modal = document.getElementById('onboarding-modal');
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      }
+
+      function closeOnboarding() {
+        state.onboardingDone = true;
+        saveState();
+        const modal = document.getElementById('onboarding-modal');
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        renderAll();
+      }
+
+      document.getElementById('onb-exam-grid').addEventListener('click', e => {
+        const ex = e.target.dataset.onbExam;
+        if (!ex) return;
+        state.exam = ex;
+        renderOnboarding();
+      });
+      document.getElementById('onb-custom-exam').addEventListener('input', e => {
+        state.customExam = e.target.value;
+      });
+      document.getElementById('onb-hours-grid').addEventListener('click', e => {
+        const h = e.target.dataset.onbHours;
+        if (!h) return;
+        state.hoursTier = h;
+        renderOnboarding();
+      });
+      document.getElementById('onb-custom-hours').addEventListener('input', e => {
+        state.customHours = Math.max(1, Math.min(16, Number(e.target.value) || 5));
+      });
+      document.getElementById('onb-slots-grid').addEventListener('change', e => {
+        const id = e.target.dataset.onbSlot;
+        if (!id) return;
+        const slot = state.scheduleSlots.find(s => s.id === id);
+        if (slot) slot.enabled = e.target.checked;
+      });
+      document.getElementById('btn-onb-save').addEventListener('click', () => {
+        closeOnboarding();
+        showToast(`🎯 Study Plan saved for ${getExamDisplay()}!`, 'success');
+      });
+      document.getElementById('btn-onb-skip').addEventListener('click', closeOnboarding);
+
+      switchTab('timer');
+      renderAll();
+      openOnboardingIfFirstRun();
+      if (typeof lucide !== 'undefined') lucide.createIcons();
+    })();
+  </script>
+</body>
+</html>
