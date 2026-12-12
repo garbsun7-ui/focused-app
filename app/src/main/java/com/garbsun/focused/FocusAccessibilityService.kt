@@ -32,7 +32,7 @@ import java.util.Calendar
 class FocusAccessibilityService : AccessibilityService() {
 
     companion object {
-        private const val CHANNEL_ID = "focused_guard_channel"
+        private const val CHANNEL_ID = "focused_guard_v2"
         private const val NOTIF_ID = 1001
     }
 
@@ -52,9 +52,11 @@ class FocusAccessibilityService : AccessibilityService() {
             val channel = NotificationChannel(
                 CHANNEL_ID,
                 "Focused Study Guard",
-                NotificationManager.IMPORTANCE_LOW
+                NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
                 description = "Keeps Focused Pro app blocking active in the background"
+                setSound(null, null)
+                enableVibration(false)
                 setShowBadge(false)
             }
             nm.createNotificationChannel(channel)
@@ -75,7 +77,7 @@ class FocusAccessibilityService : AccessibilityService() {
                 .setContentText("App, Shorts/Reels & schedule protection is running.")
                 .setOngoing(true)
                 .setSilent(true)
-                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .setContentIntent(pendingIntent)
                 .build()
 
@@ -95,7 +97,8 @@ class FocusAccessibilityService : AccessibilityService() {
             if (pkg == packageName || pkg == "com.android.systemui") return
 
             val now = System.currentTimeMillis()
-            if (event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED && now - lastCheckMs < 300) {
+            val isWindowState = event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+            if (!isWindowState && now - lastCheckMs < 300) {
                 return
             }
             lastCheckMs = now
@@ -114,15 +117,25 @@ class FocusAccessibilityService : AccessibilityService() {
 
             if (!manualActive && !scheduleActive) return
 
-            // Anti-uninstall & anti-force-stop shield while Focus or Schedule is active
-            if (pkg == "com.android.settings" ||
+            // Anti-uninstall shield for Settings, Package Installers, AND Home Screen Launchers (drag-to-uninstall)
+            val isSettingsOrInstaller = pkg == "com.android.settings" ||
                 pkg == "com.google.android.packageinstaller" ||
                 pkg == "com.android.packageinstaller" ||
                 pkg == "com.miui.packageinstaller" ||
                 pkg == "com.miui.securitycenter"
-            ) {
+            val isLauncherUninstall = isWindowState && (
+                pkg.contains("launcher", ignoreCase = true) ||
+                    pkg == "com.miui.home" ||
+                    pkg == "com.mi.android.globallauncher"
+                )
+
+            if (isSettingsOrInstaller || isLauncherUninstall) {
                 if (isFocusedUninstallOrStopScreen(rootInActiveWindow)) {
-                    triggerBlock(pkg, "Strict Lock Active: You cannot uninstall or stop Focused until your session finishes.", exitPlayerFirst = false)
+                    triggerBlock(
+                        pkg,
+                        "Strict Lock Active: You cannot uninstall or stop Focused until your session finishes.",
+                        exitPlayerFirst = false
+                    )
                 }
                 return
             }
@@ -160,7 +173,7 @@ class FocusAccessibilityService : AccessibilityService() {
         var hasDangerAction = false
 
         fun scan(node: AccessibilityNodeInfo?, depth: Int) {
-            if (node == null || depth > 10 || (hasFocusedName && hasDangerAction)) return
+            if (node == null || depth > 12 || (hasFocusedName && hasDangerAction)) return
             try {
                 val txt = (node.text?.toString() ?: "") + " " + (node.contentDescription?.toString() ?: "")
                 if (txt.contains("Focused", ignoreCase = true) || txt.contains("com.garbsun.focused", ignoreCase = true)) {
@@ -169,7 +182,8 @@ class FocusAccessibilityService : AccessibilityService() {
                 if (txt.contains("Uninstall", ignoreCase = true) ||
                     txt.contains("Force stop", ignoreCase = true) ||
                     txt.contains("Use Focused", ignoreCase = true) ||
-                    txt.contains("Clear data", ignoreCase = true)
+                    txt.contains("Clear data", ignoreCase = true) ||
+                    txt.contains("Delete", ignoreCase = true)
                 ) {
                     hasDangerAction = true
                 }
@@ -218,7 +232,6 @@ class FocusAccessibilityService : AccessibilityService() {
 
     private fun triggerBlock(pkg: String, message: String, exitPlayerFirst: Boolean) {
         if (exitPlayerFirst) {
-            // Exit Shorts/Reels player first so YouTube cannot shrink into a PiP mini-screen
             performGlobalAction(GLOBAL_ACTION_BACK)
             mainHandler.postDelayed({
                 performGlobalAction(GLOBAL_ACTION_HOME)

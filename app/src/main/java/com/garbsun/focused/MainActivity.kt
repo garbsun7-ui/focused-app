@@ -10,6 +10,7 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.net.Uri
@@ -17,16 +18,21 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.util.Base64
+import android.view.Gravity
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import kotlin.concurrent.thread
 
 class MainActivity : AppCompatActivity() {
 
@@ -53,6 +59,13 @@ class MainActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        val localCheck = SecurityGuard.verifyLocalIntegrity(this)
+        if (!localCheck.allowed) {
+            showSecurityLockScreen(localCheck)
+            return
+        }
+
         AdHelper.init(this)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -73,6 +86,54 @@ class MainActivity : AppCompatActivity() {
         }
         setContentView(webView)
         webView.loadUrl("file:///android_asset/focused.html")
+
+        thread {
+            val gate = SecurityGuard.checkRemoteGate(this)
+            if (!gate.allowed) {
+                runOnUiThread { showSecurityLockScreen(gate) }
+            }
+        }
+    }
+
+    private fun showSecurityLockScreen(gate: SecurityGuard.GateResult) {
+        getSharedPreferences("focused_prefs", Context.MODE_PRIVATE)
+            .edit().putBoolean("manual_focus_active", false).apply()
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(Color.parseColor("#060914"))
+            setPadding(64, 64, 64, 64)
+        }
+        val title = TextView(this).apply {
+            text = gate.title
+            textSize = 22f
+            setTextColor(Color.parseColor("#F1F5F9"))
+            gravity = Gravity.CENTER
+        }
+        val msg = TextView(this).apply {
+            text = gate.message
+            textSize = 14f
+            setTextColor(Color.parseColor("#94A3B8"))
+            gravity = Gravity.CENTER
+            setPadding(0, 24, 0, 40)
+        }
+        root.addView(title)
+        root.addView(msg)
+        if (gate.actionUrl.isNotBlank()) {
+            val btn = Button(this).apply {
+                text = "Update on Google Play"
+                setBackgroundColor(Color.parseColor("#38BDF8"))
+                setTextColor(Color.parseColor("#040814"))
+                setOnClickListener {
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(gate.actionUrl)))
+                    } catch (_: Throwable) {}
+                }
+            }
+            root.addView(btn)
+        }
+        setContentView(root)
     }
 
     inner class FocusBridge {

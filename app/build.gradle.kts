@@ -10,8 +10,12 @@ android {
         applicationId = "com.garbsun.focused"
         minSdk = 28
         targetSdk = 35
-        versionCode = 5
-        versionName = "2.4.0"
+        versionCode = 6
+        versionName = "2.5.0"
+
+        val certSha = System.getenv("EXPECTED_CERT_SHA256") ?: ""
+        buildConfigField("String", "EXPECTED_CERT_SHA256", "\"$certSha\"")
+        buildConfigField("String", "VERSION_CHECK_URL", "\"https://garbsun7-ui.github.io/focused-app/version.json\"")
     }
 
     signingConfigs {

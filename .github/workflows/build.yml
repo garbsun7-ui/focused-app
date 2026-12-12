@@ -18,15 +18,19 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.3.1'
-      - name: Decode Release Keystore
+      - name: Decode Release Keystore & Extract SHA-256
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
         run: |
           if [ -z "$KEYSTORE_BASE64" ]; then
             echo "ERROR: KEYSTORE_BASE64 secret is missing in GitHub Repo Settings -> Secrets -> Actions."
             exit 1
           fi
           echo "$KEYSTORE_BASE64" | base64 -d > app/release.jks
+          CERT_SHA256=$(keytool -list -v -keystore app/release.jks -alias "$RELEASE_KEY_ALIAS" -storepass "$RELEASE_STORE_PASSWORD" | grep -m1 "SHA256:" | sed 's/.*SHA256: *//' | tr -d ':' | tr '[:lower:]' '[:upper:]')
+          echo "EXPECTED_CERT_SHA256=$CERT_SHA256" >> $GITHUB_ENV
       - name: Build Signed Pro Release APK
         env:
           RELEASE_KEYSTORE_PATH: ${{ github.workspace }}/app/release.jks
