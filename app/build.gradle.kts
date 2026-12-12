@@ -10,8 +10,8 @@ android {
         applicationId = "com.garbsun.focused"
         minSdk = 28
         targetSdk = 35
-        versionCode = 6
-        versionName = "2.5.0"
+        versionCode = 7
+        versionName = "2.5.1"
 
         val certSha = System.getenv("EXPECTED_CERT_SHA256") ?: ""
         buildConfigField("String", "EXPECTED_CERT_SHA256", "\"$certSha\"")

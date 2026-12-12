@@ -1,7 +1,6 @@
 package com.garbsun.focused
 
 import android.accessibilityservice.AccessibilityService
-import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -117,22 +116,22 @@ class FocusAccessibilityService : AccessibilityService() {
 
             if (!manualActive && !scheduleActive) return
 
-            // Anti-uninstall shield for Settings, Package Installers, AND Home Screen Launchers (drag-to-uninstall)
+            // Anti-uninstall shield: ONLY check PackageInstaller / Settings App Info, or an actual Dialog popup on a launcher
             val isSettingsOrInstaller = pkg == "com.android.settings" ||
                 pkg == "com.google.android.packageinstaller" ||
                 pkg == "com.android.packageinstaller" ||
                 pkg == "com.miui.packageinstaller" ||
                 pkg == "com.miui.securitycenter"
-            val isLauncherUninstall = isWindowState && (
-                pkg.contains("launcher", ignoreCase = true) ||
+            val clsName = event.className?.toString() ?: ""
+            val isLauncherUninstallDialog = isWindowState &&
+                clsName.contains("Dialog", ignoreCase = true) &&
+                (pkg.contains("launcher", ignoreCase = true) ||
                     pkg == "com.miui.home" ||
-                    pkg == "com.mi.android.globallauncher"
-                )
+                    pkg == "com.mi.android.globallauncher")
 
-            if (isSettingsOrInstaller || isLauncherUninstall) {
-                if (isFocusedUninstallOrStopScreen(rootInActiveWindow)) {
+            if (isSettingsOrInstaller || isLauncherUninstallDialog) {
+                if (isFocusedUninstallOrStopScreen(rootInActiveWindow, isLauncherUninstallDialog)) {
                     triggerBlock(
-                        pkg,
                         "Strict Lock Active: You cannot uninstall or stop Focused until your session finishes.",
                         exitPlayerFirst = false
                     )
@@ -152,14 +151,14 @@ class FocusAccessibilityService : AccessibilityService() {
             }
 
             if (isBlockedPkg) {
-                triggerBlock(pkg, "Stay locked in—distracting apps are guarded.", exitPlayerFirst = true)
+                triggerBlock("Stay locked in—distracting apps are guarded.", exitPlayerFirst = true)
                 return
             }
 
             val reelsOnly = cfg.optBoolean("reelsOnly", true)
             if (reelsOnly && (pkg == "com.google.android.youtube" || pkg == "com.instagram.android")) {
                 if (isShortFormFeedVisible(rootInActiveWindow, pkg, 0)) {
-                    triggerBlock(pkg, "Reels & Shorts are blocked during Focus", exitPlayerFirst = true)
+                    triggerBlock("Reels & Shorts are blocked during Focus", exitPlayerFirst = true)
                 }
             }
         } catch (_: Throwable) {
@@ -167,25 +166,33 @@ class FocusAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun isFocusedUninstallOrStopScreen(root: AccessibilityNodeInfo?): Boolean {
+    private fun isFocusedUninstallOrStopScreen(root: AccessibilityNodeInfo?, isDialogOnly: Boolean): Boolean {
         if (root == null) return false
         var hasFocusedName = false
         var hasDangerAction = false
+        var hasExactUninstallPrompt = false
 
         fun scan(node: AccessibilityNodeInfo?, depth: Int) {
-            if (node == null || depth > 12 || (hasFocusedName && hasDangerAction)) return
+            if (node == null || depth > 12) return
             try {
-                val txt = (node.text?.toString() ?: "") + " " + (node.contentDescription?.toString() ?: "")
-                if (txt.contains("Focused", ignoreCase = true) || txt.contains("com.garbsun.focused", ignoreCase = true)) {
-                    hasFocusedName = true
-                }
-                if (txt.contains("Uninstall", ignoreCase = true) ||
-                    txt.contains("Force stop", ignoreCase = true) ||
-                    txt.contains("Use Focused", ignoreCase = true) ||
-                    txt.contains("Clear data", ignoreCase = true) ||
-                    txt.contains("Delete", ignoreCase = true)
-                ) {
-                    hasDangerAction = true
+                val txt = ((node.text?.toString() ?: "") + " " + (node.contentDescription?.toString() ?: "")).trim()
+                if (txt.isNotEmpty()) {
+                    if (txt.contains("Uninstall Focused", ignoreCase = true) ||
+                        txt.contains("Uninstall \"Focused", ignoreCase = true) ||
+                        txt.contains("Do you want to uninstall this app", ignoreCase = true)
+                    ) {
+                        hasExactUninstallPrompt = true
+                    }
+                    if (txt.contains("Focused", ignoreCase = true) || txt.contains("com.garbsun.focused", ignoreCase = true)) {
+                        hasFocusedName = true
+                    }
+                    if (txt.equals("Uninstall", ignoreCase = true) ||
+                        txt.equals("Force stop", ignoreCase = true) ||
+                        txt.contains("Use Focused", ignoreCase = true) ||
+                        txt.equals("Clear data", ignoreCase = true)
+                    ) {
+                        hasDangerAction = true
+                    }
                 }
                 for (i in 0 until node.childCount) {
                     scan(node.getChild(i), depth + 1)
@@ -194,7 +201,10 @@ class FocusAccessibilityService : AccessibilityService() {
         }
 
         scan(root, 0)
-        return hasFocusedName && hasDangerAction
+        if (isDialogOnly) {
+            return hasExactUninstallPrompt || (hasFocusedName && hasDangerAction)
+        }
+        return hasFocusedName && (hasDangerAction || hasExactUninstallPrompt)
     }
 
     private fun isInsideSchedule(cfg: JSONObject): Boolean {
@@ -230,15 +240,11 @@ class FocusAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun triggerBlock(pkg: String, message: String, exitPlayerFirst: Boolean) {
+    private fun triggerBlock(message: String, exitPlayerFirst: Boolean) {
         if (exitPlayerFirst) {
             performGlobalAction(GLOBAL_ACTION_BACK)
             mainHandler.postDelayed({
                 performGlobalAction(GLOBAL_ACTION_HOME)
-                try {
-                    val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-                    am.killBackgroundProcesses(pkg)
-                } catch (_: Throwable) {}
             }, 130L)
         } else {
             performGlobalAction(GLOBAL_ACTION_BACK)
