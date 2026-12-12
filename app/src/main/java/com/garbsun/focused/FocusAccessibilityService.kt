@@ -1,11 +1,19 @@
 package com.garbsun.focused
 
 import android.accessibilityservice.AccessibilityService
+import android.app.ActivityManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.graphics.Color
 import android.graphics.ImageDecoder
 import android.graphics.PixelFormat
 import android.graphics.drawable.AnimatedImageDrawable
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -17,22 +25,77 @@ import android.widget.Button
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.app.NotificationCompat
 import org.json.JSONObject
 import java.util.Calendar
 
 class FocusAccessibilityService : AccessibilityService() {
 
+    companion object {
+        private const val CHANNEL_ID = "focused_guard_channel"
+        private const val NOTIF_ID = 1001
+    }
+
     private var overlayView: LinearLayout? = null
     private var lastOverlayMs = 0L
     private var lastCheckMs = 0L
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        startGuardForeground()
+    }
+
+    private fun startGuardForeground() {
+        try {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                "Focused Study Guard",
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = "Keeps Focused Pro app blocking active in the background"
+                setShowBadge(false)
+            }
+            nm.createNotificationChannel(channel)
+
+            val launchIntent = Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            }
+            val pendingIntent = PendingIntent.getActivity(
+                this,
+                0,
+                launchIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+            val notif: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentTitle("Focused Pro Guard Active")
+                .setContentText("App, Shorts/Reels & schedule protection is running.")
+                .setOngoing(true)
+                .setSilent(true)
+                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .setContentIntent(pendingIntent)
+                .build()
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            } else {
+                startForeground(NOTIF_ID, notif)
+            }
+        } catch (_: Throwable) {
+            // Never crash onServiceConnected
+        }
+    }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         try {
             val pkg = event?.packageName?.toString() ?: return
-            if (pkg == packageName || pkg == "com.android.systemui" || pkg == "com.android.settings") return
+            if (pkg == packageName || pkg == "com.android.systemui") return
 
             val now = System.currentTimeMillis()
-            if (event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED && now - lastCheckMs < 350) {
+            if (event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED && now - lastCheckMs < 300) {
                 return
             }
             lastCheckMs = now
@@ -51,29 +114,73 @@ class FocusAccessibilityService : AccessibilityService() {
 
             if (!manualActive && !scheduleActive) return
 
-            val blockedArr = cfg.optJSONArray("blockedPkgs") ?: return
-            var isBlockedPkg = false
-            for (i in 0 until blockedArr.length()) {
-                if (blockedArr.optString(i) == pkg) {
-                    isBlockedPkg = true
-                    break
-                }
-            }
-            val reelsOnly = cfg.optBoolean("reelsOnly", true)
-
-            if (reelsOnly && (pkg == "com.google.android.youtube" || pkg == "com.instagram.android")) {
-                if (isShortFormFeedVisible(rootInActiveWindow, pkg, 0)) {
-                    triggerBlock("Reels & Shorts are blocked during Focus")
+            // Anti-uninstall & anti-force-stop shield while Focus or Schedule is active
+            if (pkg == "com.android.settings" ||
+                pkg == "com.google.android.packageinstaller" ||
+                pkg == "com.android.packageinstaller" ||
+                pkg == "com.miui.packageinstaller" ||
+                pkg == "com.miui.securitycenter"
+            ) {
+                if (isFocusedUninstallOrStopScreen(rootInActiveWindow)) {
+                    triggerBlock(pkg, "Strict Lock Active: You cannot uninstall or stop Focused until your session finishes.", exitPlayerFirst = false)
                 }
                 return
             }
 
+            val blockedArr = cfg.optJSONArray("blockedPkgs")
+            var isBlockedPkg = false
+            if (blockedArr != null) {
+                for (i in 0 until blockedArr.length()) {
+                    if (blockedArr.optString(i) == pkg) {
+                        isBlockedPkg = true
+                        break
+                    }
+                }
+            }
+
             if (isBlockedPkg) {
-                triggerBlock("Stay locked in—distracting apps are guarded.")
+                triggerBlock(pkg, "Stay locked in—distracting apps are guarded.", exitPlayerFirst = true)
+                return
+            }
+
+            val reelsOnly = cfg.optBoolean("reelsOnly", true)
+            if (reelsOnly && (pkg == "com.google.android.youtube" || pkg == "com.instagram.android")) {
+                if (isShortFormFeedVisible(rootInActiveWindow, pkg, 0)) {
+                    triggerBlock(pkg, "Reels & Shorts are blocked during Focus", exitPlayerFirst = true)
+                }
             }
         } catch (_: Throwable) {
             // Never allow an uncaught exception to mark the AccessibilityService as malfunctioning
         }
+    }
+
+    private fun isFocusedUninstallOrStopScreen(root: AccessibilityNodeInfo?): Boolean {
+        if (root == null) return false
+        var hasFocusedName = false
+        var hasDangerAction = false
+
+        fun scan(node: AccessibilityNodeInfo?, depth: Int) {
+            if (node == null || depth > 10 || (hasFocusedName && hasDangerAction)) return
+            try {
+                val txt = (node.text?.toString() ?: "") + " " + (node.contentDescription?.toString() ?: "")
+                if (txt.contains("Focused", ignoreCase = true) || txt.contains("com.garbsun.focused", ignoreCase = true)) {
+                    hasFocusedName = true
+                }
+                if (txt.contains("Uninstall", ignoreCase = true) ||
+                    txt.contains("Force stop", ignoreCase = true) ||
+                    txt.contains("Use Focused", ignoreCase = true) ||
+                    txt.contains("Clear data", ignoreCase = true)
+                ) {
+                    hasDangerAction = true
+                }
+                for (i in 0 until node.childCount) {
+                    scan(node.getChild(i), depth + 1)
+                }
+            } catch (_: Throwable) {}
+        }
+
+        scan(root, 0)
+        return hasFocusedName && hasDangerAction
     }
 
     private fun isInsideSchedule(cfg: JSONObject): Boolean {
@@ -96,23 +203,41 @@ class FocusAccessibilityService : AccessibilityService() {
 
     private fun isShortFormFeedVisible(node: AccessibilityNodeInfo?, pkg: String, depth: Int): Boolean {
         if (node == null || depth > 12) return false
-        val id = node.viewIdResourceName ?: ""
-        if (pkg == "com.google.android.youtube" && id.contains("reel", ignoreCase = true)) return true
-        if (pkg == "com.instagram.android" && id.contains("clips", ignoreCase = true)) return true
-        for (i in 0 until node.childCount) {
-            if (isShortFormFeedVisible(node.getChild(i), pkg, depth + 1)) return true
+        return try {
+            val id = node.viewIdResourceName ?: ""
+            if (pkg == "com.google.android.youtube" && id.contains("reel", ignoreCase = true)) return true
+            if (pkg == "com.instagram.android" && id.contains("clips", ignoreCase = true)) return true
+            for (i in 0 until node.childCount) {
+                if (isShortFormFeedVisible(node.getChild(i), pkg, depth + 1)) return true
+            }
+            false
+        } catch (_: Throwable) {
+            false
         }
-        return false
     }
 
-    private fun triggerBlock(message: String) {
-        performGlobalAction(GLOBAL_ACTION_HOME)
+    private fun triggerBlock(pkg: String, message: String, exitPlayerFirst: Boolean) {
+        if (exitPlayerFirst) {
+            // Exit Shorts/Reels player first so YouTube cannot shrink into a PiP mini-screen
+            performGlobalAction(GLOBAL_ACTION_BACK)
+            mainHandler.postDelayed({
+                performGlobalAction(GLOBAL_ACTION_HOME)
+                try {
+                    val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+                    am.killBackgroundProcesses(pkg)
+                } catch (_: Throwable) {}
+            }, 130L)
+        } else {
+            performGlobalAction(GLOBAL_ACTION_BACK)
+            mainHandler.postDelayed({ performGlobalAction(GLOBAL_ACTION_HOME) }, 100L)
+        }
+
         val now = System.currentTimeMillis()
         if (now - lastOverlayMs < 2000) return
         lastOverlayMs = now
         if (!Settings.canDrawOverlays(this)) return
 
-        Handler(Looper.getMainLooper()).post { showTransparentOwlOverlay(message) }
+        mainHandler.postDelayed({ showTransparentOwlOverlay(message) }, 160L)
     }
 
     private fun showTransparentOwlOverlay(message: String) {
@@ -191,6 +316,7 @@ class FocusAccessibilityService : AccessibilityService() {
             try { (getSystemService(WINDOW_SERVICE) as WindowManager).removeViewImmediate(it) } catch (_: Exception) {}
         }
         overlayView = null
+        try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Throwable) {}
         super.onDestroy()
     }
 

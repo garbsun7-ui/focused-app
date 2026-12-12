@@ -1,3 +1,6 @@
-# Add project specific ProGuard rules here.
-# They apply to the release build when isMinifyEnabled = true in app/build.gradle.kts.
-# Rules that read or write files (-printmapping, -include, ...) are not allowed on the phone.
+-keepattributes JavascriptInterface
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
+-keep class com.garbsun.focused.MainActivity$FocusBridge { *; }
+-dontwarn com.google.android.gms.**
